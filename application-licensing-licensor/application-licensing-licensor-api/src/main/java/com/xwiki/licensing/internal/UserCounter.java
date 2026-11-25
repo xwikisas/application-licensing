@@ -26,6 +26,7 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import javax.inject.Inject;
@@ -151,10 +152,8 @@ public class UserCounter
 
     /**
      * Flush the cache of the user counter.
-     *
-     * @since 1.34.0
      */
-    public synchronized void flushCache()
+    protected synchronized void flushCache()
     {
         this.cachedUserCount = null;
         this.cachedUserIndexes = null;
@@ -168,7 +167,6 @@ public class UserCounter
      * @return the 0-based position of each active user, oldest first; the iteration order is the creation date order
      * @throws WikiManagerException if the list of wikis cannot be retrieved
      * @throws QueryException if the users of a wiki cannot be retrieved
-     * @since 1.34.0
      */
     protected Map<DocumentReference, Integer> getUserIndexes() throws WikiManagerException, QueryException
     {
@@ -247,7 +245,7 @@ public class UserCounter
      * included, ordered by creation date (see {@link #getUserIndexes()}). For example, with a limit of {@code 10}, the
      * 10 oldest active users are under the limit and every newer one is over it.
      *
-     * @param user the user to check, e.g. {@code xwiki:XWiki.JohnDoe}
+     * @param user the user to check, e.g. {@code xwiki:XWiki.JohnDoe}; its locale, if any, is ignored
      * @param userLimit the maximum number of users allowed by the license; a negative value (e.g. {@code -1}) means
      *     unlimited
      * @return {@code true} if the limit is negative, whatever the user; otherwise {@code true} only if the user is an
@@ -264,7 +262,8 @@ public class UserCounter
         if (userLimit < 0) {
             return true;
         }
-        Integer index = getUserIndexes().get(user);
+        // The index keys have no locale, and the locale is part of the reference equality.
+        Integer index = getUserIndexes().get(new DocumentReference(user, (Locale) null));
         return index != null && index < userLimit;
     }
 

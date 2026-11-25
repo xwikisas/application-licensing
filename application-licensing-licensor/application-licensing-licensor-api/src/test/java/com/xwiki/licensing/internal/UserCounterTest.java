@@ -23,6 +23,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.junit.Before;
@@ -191,6 +192,8 @@ public class UserCounterTest
         assertFalse(userCounter.isUserUnderLimit(reference("foo", "User3"), 2));
         // Limit higher than the user count.
         assertTrue(userCounter.isUserUnderLimit(reference("foo", "User3"), 5));
+        // The locale of the reference is ignored.
+        assertTrue(userCounter.isUserUnderLimit(new DocumentReference(reference("foo", "User1"), Locale.FRENCH), 2));
         // No user is under a limit of 0.
         assertFalse(userCounter.isUserUnderLimit(reference("foo", "User1"), 0));
         // Users that are not active users of the instance, like the guest user or superadmin.
