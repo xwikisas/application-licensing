@@ -137,8 +137,8 @@ $services.localization.render('licensing.api.report.description')
     &lt;/tbody&gt;
   &lt;/table&gt;
   #foreach ($account in $report)
-    &lt;h2 id="licensing-report-$foreach.count"&gt;$escapetool.xml($xwiki.getUserName($account.accountName, false)) ($escapetool.xml($account.accountName))&lt;/h2&gt;
-    &lt;h3&gt;$escapetool.xml($services.localization.render('licensing.api.report.instances'))&lt;/h3&gt;
+    &lt;div class="h2" id="licensing-report-$foreach.count" role="heading" aria-level="2"&gt;$escapetool.xml($xwiki.getUserName($account.accountName, false)) ($escapetool.xml($account.accountName))&lt;/div&gt;
+    &lt;div class="h3" role="heading" aria-level="3"&gt;$escapetool.xml($services.localization.render('licensing.api.report.instances'))&lt;/div&gt;
     &lt;table class="table table-condensed licensing-report-instances"&gt;
       &lt;thead&gt;
         &lt;tr&gt;
@@ -170,7 +170,7 @@ $services.localization.render('licensing.api.report.description')
     &lt;/table&gt;
     #set ($issued = $account.issuedLicenses)
     #if (!$issued.isEmpty())
-      &lt;h3&gt;$escapetool.xml($services.localization.render('licensing.api.report.issuedLicenses'))&lt;/h3&gt;
+      &lt;div class="h3" role="heading" aria-level="3"&gt;$escapetool.xml($services.localization.render('licensing.api.report.issuedLicenses'))&lt;/div&gt;
       &lt;table class="table table-condensed licensing-report-licenses"&gt;
         &lt;thead&gt;
           &lt;tr&gt;

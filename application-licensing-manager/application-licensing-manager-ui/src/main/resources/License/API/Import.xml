@@ -127,12 +127,12 @@ $services.localization.render('licensing.api.import.description')
       placeholder="instanceId,environment,domain"&gt;$!escapetool.xml($request.csv)&lt;/textarea&gt;&lt;/dd&gt;
   &lt;/dl&gt;
   &lt;p class="buttons"&gt;
-    &lt;span class="buttonwrapper"&gt;&lt;button type="submit" name="action" value="check" class="btn btn-default"&gt;$escapetool.xml($services.localization.render('licensing.api.import.dryRun'))&lt;/button&gt;&lt;/span&gt;
-    &lt;span class="buttonwrapper"&gt;&lt;button type="submit" name="action" value="import" class="btn btn-primary"&gt;$escapetool.xml($services.localization.render('licensing.api.import.import'))&lt;/button&gt;&lt;/span&gt;
+    &lt;button type="submit" name="action" value="check" class="btn btn-default"&gt;$escapetool.xml($services.localization.render('licensing.api.import.dryRun'))&lt;/button&gt;
+    &lt;button type="submit" name="action" value="import" class="btn btn-primary"&gt;$escapetool.xml($services.localization.render('licensing.api.import.import'))&lt;/button&gt;
   &lt;/p&gt;
 &lt;/form&gt;
 #if ($result)
-  &lt;h2&gt;#if ($result.dryRun)$escapetool.xml($services.localization.render('licensing.api.import.result.dryRun'))#else$escapetool.xml($services.localization.render('licensing.api.import.result.done'))#end&lt;/h2&gt;
+  &lt;div class="h2" role="heading" aria-level="2"&gt;#if ($result.dryRun)$escapetool.xml($services.localization.render('licensing.api.import.result.dryRun'))#else$escapetool.xml($services.localization.render('licensing.api.import.result.done'))#end&lt;/div&gt;
   &lt;p&gt;
     #foreach ($status in ['IMPORT', 'SKIP', 'MISMATCH', 'FAILED'])
       #set ($statusKey = $status)
@@ -168,7 +168,7 @@ $services.localization.render('licensing.api.import.description')
       #end
     &lt;/tbody&gt;
   &lt;/table&gt;
-  &lt;h3&gt;$escapetool.xml($services.localization.render('licensing.api.import.usage'))&lt;/h3&gt;
+  &lt;div class="h3" role="heading" aria-level="3"&gt;$escapetool.xml($services.localization.render('licensing.api.import.usage'))&lt;/div&gt;
   &lt;p class="xHint"&gt;$escapetool.xml($services.localization.render('licensing.api.import.usage.hint'))&lt;/p&gt;
   #licensingImportUsage($result)
 #end
@@ -208,20 +208,19 @@ $services.localization.render('licensing.api.import.description')
         <values>long|short|default|forbid</values>
         <classType>com.xpn.xwiki.objects.classes.StaticListClass</classType>
       </cache>
-      <code>require(['jquery'], function($) {
-  // Load the chosen file into the text area, so that it can be reviewed and fixed before the dry run.
-  $(document).on('change', '#licensingImportFile', function() {
-    const file = this.files &amp;&amp; this.files[0];
-    if (!file) {
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = function() {
-      $('#licensingImportCsv').val(reader.result);
-    };
-    reader.readAsText(file);
-  });
-});</code>
+      <code>
+        <contenttype>PureText</contenttype>
+        <disabled>0</disabled>
+        <editor>PureText</editor>
+        <name>code</name>
+        <number>2</number>
+        <prettyName>Code</prettyName>
+        <restricted>0</restricted>
+        <rows>20</rows>
+        <size>50</size>
+        <unmodifiable>0</unmodifiable>
+        <classType>com.xpn.xwiki.objects.classes.TextAreaClass</classType>
+      </code>
       <name>
         <disabled>0</disabled>
         <name>name</name>
@@ -265,16 +264,17 @@ $services.localization.render('licensing.api.import.description')
     </property>
     <property>
       <code>require(['jquery'], function($) {
-  $(document).ready(function() {
-    const dropdownToggle = $('#tmNotifications &gt; .dropdown-toggle');
-    if (!dropdownToggle.length) {
+  // Load the chosen file into the text area, so that it can be reviewed and fixed before the dry run.
+  $(document).on('change', '#licensingImportFile', function() {
+    const file = this.files &amp;&amp; this.files[0];
+    if (!file) {
       return;
     }
-    if ($(".licenses-notification.errormessage").length) {
-      dropdownToggle.addClass('licenses-error');
-    } else if ($(".licenses-notification.warningmessage").length) {
-      dropdownToggle.addClass('licenses-warning');
-    }
+    const reader = new FileReader();
+    reader.onload = function() {
+      $('#licensingImportCsv').val(reader.result);
+    };
+    reader.readAsText(file);
   });
 });</code>
     </property>
