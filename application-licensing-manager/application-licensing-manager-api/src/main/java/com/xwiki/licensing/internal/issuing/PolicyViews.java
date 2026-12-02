@@ -42,12 +42,16 @@ public final class PolicyViews
     /**
      * @param policy a policy
      * @param issuancesLast24Hours the number of licenses issued for the account in the last 24 hours
+     * @param volumeUsage the active instances of the account
      * @return the policy in the API model
      */
-    public static PolicyView toPolicyView(Policy policy, int issuancesLast24Hours)
+    public static PolicyView toPolicyView(Policy policy, int issuancesLast24Hours, VolumeUsage volumeUsage)
     {
         Usage usage = new Usage();
         usage.setIssuancesLast24Hours(issuancesLast24Hours);
+        usage.setActiveProdInstances(volumeUsage.get(VolumeLimit.ACTIVE_PROD_INSTANCES));
+        usage.setActiveTestInstances(volumeUsage.get(VolumeLimit.ACTIVE_TEST_INSTANCES));
+        usage.setTotalUsers(volumeUsage.get(VolumeLimit.TOTAL_USERS));
         PolicyView view = new PolicyView();
         view.setProducts(policy.getProducts());
         view.setEnvironments(toValues(policy.getAllowedEnvironments()));

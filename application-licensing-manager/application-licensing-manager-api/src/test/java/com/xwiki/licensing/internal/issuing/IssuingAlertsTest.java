@@ -149,6 +149,62 @@ class IssuingAlertsTest
     }
 
     @Test
+    void volumeLimitReached() throws Exception
+    {
+        when(this.groupManager.getMembers(SALES, true)).thenReturn(List.of(ALICE));
+        Policy policy = Policy.builder(ACCOUNT).alertRecipients(List.of(SALES))
+            .quota(Policy.QuotaMode.REJECT, null, null).build();
+
+        this.alerts.volumeLimitReached(policy,
+            List.of(new VolumeAlert(VolumeLimit.ACTIVE_PROD_INSTANCES, 80, 8, 10),
+                new VolumeAlert(VolumeLimit.TOTAL_USERS, 100, 5000, 5000)));
+
+        verify(this.mailSender).sendAsynchronously(argThat(messages -> {
+            MimeMessage message = (MimeMessage) messages.iterator().next();
+            try {
+                assertEquals("License Issuing API: 100% of a volume limit reached by [xwiki:XWiki.partner]",
+                    message.getSubject());
+                String text = (String) message.getContent();
+                assertTrue(text.contains("80% of the limit of 10 active production instances (now 8)"));
+                assertTrue(text.contains("100% of the limit of 5000 users on active production instances (now 5000)"));
+                assertTrue(text.contains("Requests that go over a limit are refused."));
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+            return true;
+        }), eq(this.session), any(MailListener.class));
+    }
+
+    @Test
+    void volumeLimitReachedInAlertMode() throws Exception
+    {
+        when(this.groupManager.getMembers(ADMINS, true)).thenReturn(List.of(ALICE));
+
+        this.alerts.volumeLimitReached(Policy.builder(ACCOUNT).build(),
+            List.of(new VolumeAlert(VolumeLimit.ACTIVE_TEST_INSTANCES, 80, 4, 5)));
+
+        verify(this.mailSender).sendAsynchronously(argThat(messages -> {
+            try {
+                MimeMessage message = (MimeMessage) messages.iterator().next();
+                assertEquals("License Issuing API: 80% of a volume limit reached by [xwiki:XWiki.partner]",
+                    message.getSubject());
+                assertTrue(((String) message.getContent()).contains("still accepted"));
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+            return true;
+        }), eq(this.session), any(MailListener.class));
+    }
+
+    @Test
+    void noVolumeAlert() throws Exception
+    {
+        this.alerts.volumeLimitReached(Policy.builder(ACCOUNT).build(), List.of());
+
+        verify(this.mailSender, never()).sendAsynchronously(any(), any(), any());
+    }
+
+    @Test
     void rateLimitReachedWithoutRecipientsEmailsTheAdmins() throws Exception
     {
         when(this.mailConfiguration.getFromAddress()).thenReturn(null);

@@ -62,6 +62,12 @@ public class DefaultLicenseIssuingService implements LicenseIssuingService
     private UsageCounter usageCounter;
 
     @Inject
+    private VolumeLimits volumeLimits;
+
+    @Inject
+    private IssuingAlerts alerts;
+
+    @Inject
     private LicenseFactory licenseFactory;
 
     @Inject
@@ -81,7 +87,10 @@ public class DefaultLicenseIssuingService implements LicenseIssuingService
             this.validator.checkInstance(plan, account);
             Date issueDate = new Date();
             this.usageCounter.checkRateLimit(plan.getPolicy(), plan.getLicenseCount(), issueDate);
-            return issue(account, plan, issueDate);
+            List<VolumeAlert> volumeAlerts = this.volumeLimits.check(plan, issueDate);
+            IssueResponse response = issue(account, plan, issueDate);
+            this.alerts.volumeLimitReached(plan.getPolicy(), volumeAlerts);
+            return response;
         } finally {
             lock.unlock();
         }
@@ -162,6 +171,8 @@ public class DefaultLicenseIssuingService implements LicenseIssuingService
     public PolicyView getPolicy(DocumentReference account) throws IssuingException
     {
         Policy policy = this.validator.getPolicy(account);
-        return PolicyViews.toPolicyView(policy, this.usageCounter.countIssuances(account, new Date()));
+        Date now = new Date();
+        return PolicyViews.toPolicyView(policy, this.usageCounter.countIssuances(account, now),
+            this.volumeLimits.getUsage(policy, now));
     }
 }

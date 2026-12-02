@@ -116,6 +116,31 @@ public class IssuingAlerts
             account, policy.getMaxIssuancesPerDay()));
     }
 
+    /**
+     * Tells the alert recipients that an issuance crossed volume limit thresholds (80% or 100%). Never fails: a mail
+     * error is only logged. Since an alert is sent only when a threshold is crossed, no deduplication is needed.
+     *
+     * @param policy the policy of the account
+     * @param volumeAlerts the crossed thresholds; nothing is sent when empty
+     */
+    public void volumeLimitReached(Policy policy, List<VolumeAlert> volumeAlerts)
+    {
+        if (volumeAlerts.isEmpty()) {
+            return;
+        }
+        String account = policy.getAccount().toString();
+        StringBuilder lines = new StringBuilder();
+        int threshold = 0;
+        for (VolumeAlert alert : volumeAlerts) {
+            lines.append("* ").append(alert).append(String.format("%n"));
+            threshold = Math.max(threshold, alert.getThreshold());
+        }
+        String mode = policy.getQuotaMode() == Policy.QuotaMode.REJECT
+            ? "Requests that go over a limit are refused." : "Requests that go over a limit are still accepted.";
+        send(policy, String.format("License Issuing API: %d%% of a volume limit reached by [%s]", threshold, account),
+            String.format("The licenses just issued for the account [%s] reached:%n%n%s%n%s", account, lines, mode));
+    }
+
     private void send(Policy policy, String subject, String text)
     {
         try {

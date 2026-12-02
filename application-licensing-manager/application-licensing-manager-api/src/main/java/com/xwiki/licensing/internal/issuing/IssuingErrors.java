@@ -85,6 +85,11 @@ public final class IssuingErrors
     public static final String LIMIT_EXCEEDED = "limitExceeded";
 
     /**
+     * A volume limit of the policy would be exceeded, and the policy's quota mode is {@code reject}.
+     */
+    public static final String QUOTA_EXCEEDED = "quotaExceeded";
+
+    /**
      * The account may not choose the id of a new instance.
      */
     public static final String INSTANCE_ID_NOT_ALLOWED = "instanceIdNotAllowed";

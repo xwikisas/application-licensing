@@ -83,6 +83,12 @@ class DefaultLicenseIssuingServiceTest
     private UsageCounter usageCounter;
 
     @MockComponent
+    private VolumeLimits volumeLimits;
+
+    @MockComponent
+    private IssuingAlerts alerts;
+
+    @MockComponent
     private LicenseFactory licenseFactory;
 
     @MockComponent
@@ -133,6 +139,8 @@ class DefaultLicenseIssuingServiceTest
         verify(this.validator).checkRecordAuthor();
         verify(this.validator).checkInstance(this.plan, ACCOUNT);
         verify(this.usageCounter).checkRateLimit(eq(this.policy), eq(4), any(Date.class));
+        verify(this.volumeLimits).check(eq(this.plan), any(Date.class));
+        verify(this.alerts).volumeLimitReached(this.policy, List.of());
         // The new instance records and the 4 licenses are written at once, and all licenses share the issue date.
         verify(this.writer).write(argThat(instances -> instances.size() == 2
             && instances.get(0).getInstanceId().equals(first.getInstanceId())
@@ -204,6 +212,42 @@ class DefaultLicenseIssuingServiceTest
     }
 
     @Test
+    void volumeAlertsAreSent() throws Exception
+    {
+        List<VolumeAlert> volumeAlerts = List.of(new VolumeAlert(VolumeLimit.ACTIVE_PROD_INSTANCES, 80, 8, 10));
+        when(this.volumeLimits.check(eq(this.plan), any(Date.class))).thenReturn(volumeAlerts);
+
+        this.service.issue(ACCOUNT, this.request);
+
+        verify(this.alerts).volumeLimitReached(this.policy, volumeAlerts);
+    }
+
+    @Test
+    void noVolumeAlertWhenTheWriteFails() throws Exception
+    {
+        when(this.volumeLimits.check(eq(this.plan), any(Date.class)))
+            .thenReturn(List.of(new VolumeAlert(VolumeLimit.TOTAL_USERS, 100, 10, 10)));
+        doThrow(IssuingErrors.internal("failed", null)).when(this.writer).write(any(), any(), any(), any());
+
+        assertThrows(IssuingException.class, () -> this.service.issue(ACCOUNT, this.request));
+
+        verify(this.alerts, never()).volumeLimitReached(any(), any());
+    }
+
+    @Test
+    void quotaExceededIssuesNothing() throws Exception
+    {
+        when(this.volumeLimits.check(eq(this.plan), any(Date.class)))
+            .thenThrow(IssuingErrors.forbidden(IssuingErrors.QUOTA_EXCEEDED, "over"));
+
+        assertEquals("quotaExceeded",
+            assertThrows(IssuingException.class, () -> this.service.issue(ACCOUNT, this.request)).getCode());
+
+        verify(this.licenseFactory, never()).create(any(), any(), any(), any());
+        verify(this.writer, never()).write(any(), any(), any(), any());
+    }
+
+    @Test
     void list() throws Exception
     {
         List<InstanceLicenses> instances = List.of(new InstanceLicenses());
@@ -230,10 +274,15 @@ class DefaultLicenseIssuingServiceTest
     {
         when(this.validator.getPolicy(ACCOUNT)).thenReturn(this.policy);
         when(this.usageCounter.countIssuances(eq(ACCOUNT), any(Date.class))).thenReturn(3);
+        VolumeUsage volumeUsage = new VolumeUsage();
+        volumeUsage.add(INSTANCE_ID, Environment.PROD, 10);
+        when(this.volumeLimits.getUsage(eq(this.policy), any(Date.class))).thenReturn(volumeUsage);
 
         PolicyView view = this.service.getPolicy(ACCOUNT);
 
         assertEquals(3, view.getUsage().getIssuancesLast24Hours());
+        assertEquals(1L, view.getUsage().getActiveProdInstances());
+        assertEquals(10L, view.getUsage().getTotalUsers());
         assertNull(view.getMaxUserCount());
     }
 
