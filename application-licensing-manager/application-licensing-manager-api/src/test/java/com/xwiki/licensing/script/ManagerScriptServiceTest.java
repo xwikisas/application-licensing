@@ -32,6 +32,8 @@ import org.xwiki.crypto.script.ScriptingCertificateStore;
 import org.xwiki.crypto.script.ScriptingKeyStore;
 import org.xwiki.crypto.signer.SignerFactory;
 import org.xwiki.crypto.store.CertificateStoreException;
+import org.xwiki.script.service.ScriptService;
+import org.xwiki.script.service.ScriptServiceManager;
 import org.xwiki.security.authorization.ContextualAuthorizationManager;
 import org.xwiki.test.junit5.mockito.ComponentTest;
 import org.xwiki.test.junit5.mockito.InjectMockComponents;
@@ -46,6 +48,7 @@ import com.xwiki.licensing.SignedLicense;
 import com.xwiki.licensing.internal.SignedLicenseGenerator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -75,6 +78,19 @@ class ManagerScriptServiceTest
     @MockComponent
     @Named("SHA256withRSAEncryption")
     private SignerFactory signerFactory;
+
+    @MockComponent
+    private ScriptServiceManager scriptServiceManager;
+
+    @Test
+    void getSubScriptService()
+    {
+        ScriptService issuing = mock(ScriptService.class);
+        when(this.scriptServiceManager.get("licensing.manager.issuing")).thenReturn(issuing);
+
+        assertSame(issuing, this.scriptService.get("issuing"));
+        assertNull(this.scriptService.get("unknown"));
+    }
 
     @Test
     void generateSignsWithTheKeyOfTheMatchingCertificate() throws Exception
