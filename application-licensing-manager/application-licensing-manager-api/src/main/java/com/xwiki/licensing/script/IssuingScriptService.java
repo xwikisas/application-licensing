@@ -21,6 +21,7 @@ package com.xwiki.licensing.script;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 
 import javax.inject.Inject;
 import javax.inject.Named;
@@ -42,14 +43,20 @@ import com.xwiki.licensing.internal.issuing.ApiConfiguration;
 import com.xwiki.licensing.internal.issuing.ImportResult;
 import com.xwiki.licensing.internal.issuing.InstanceImporter;
 import com.xwiki.licensing.internal.issuing.IssuingErrors;
+import com.xwiki.licensing.internal.issuing.OwnerLicenses;
 import com.xwiki.licensing.internal.issuing.UsageReport;
 import com.xwiki.licensing.manager.IssuingException;
+import com.xwiki.licensing.manager.rest.model.InstanceLicenses;
+import com.xwiki.licensing.manager.rest.model.IssueResponse;
+import com.xwiki.licensing.manager.rest.model.PolicyView;
 
 /**
  * Script service of the License Issuing API store pages ({@code License.API.*}), reached as
  * {@code $services.licensing.manager.issuing}. The import and the usage report need admin rights on the main wiki.
+ * The account owner methods ({@link #getPolicy()}, {@link #getInstance(String)}, {@link #getLicenseFile(String)},
+ * {@link #issue(Map, String)}) act for the current user, within the current user's policy, as the REST API does.
  * Errors are not thrown: the methods return {@code null} and the error is available from {@link #getLastError()}.
- * The results are internal classes, meant for the {@code License.API.*} pages only.
+ * Some results are internal classes, meant for the {@code License.API.*} pages only.
  *
  * @version $Id$
  * @since 1.34
@@ -88,6 +95,9 @@ public class IssuingScriptService implements ScriptService
     @Inject
     private UsageReport usageReport;
 
+    @Inject
+    private OwnerLicenses ownerLicenses;
+
     /**
      * Checks a list of instances to import, without writing anything (dry run).
      *
@@ -113,7 +123,7 @@ public class IssuingScriptService implements ScriptService
     public ImportResult importInstances(String account, String productId, String csv, String formToken)
     {
         if (!this.csrfToken.isTokenValid(formToken)) {
-            setError(IssuingErrors.forbidden("invalidToken", "The form token is invalid."));
+            setError(invalidToken());
             return null;
         }
         return importInstances(account, productId, csv, false);
@@ -144,6 +154,53 @@ public class IssuingScriptService implements ScriptService
     {
         List<AccountUsage> report = getReport(from, to);
         return report != null ? this.usageReport.toCsv(report) : null;
+    }
+
+    /**
+     * @return the policy of the current user and its usage, or {@code null} if the current user has no enabled policy
+     *     (see {@link #getLastError()})
+     */
+    public PolicyView getPolicy()
+    {
+        return call(this.ownerLicenses::getPolicy);
+    }
+
+    /**
+     * @param instanceId an instance id
+     * @return the instance and all its licenses, with their keys, or {@code null} if the instance doesn't belong to the
+     *     current user (see {@link #getLastError()})
+     */
+    public InstanceLicenses getInstance(String instanceId)
+    {
+        return call(() -> this.ownerLicenses.getInstance(instanceId));
+    }
+
+    /**
+     * @param licenseId a license id
+     * @return the signed license file, or {@code null} if the license doesn't belong to one of the current user's
+     *     instances (see {@link #getLastError()})
+     */
+    public byte[] getLicenseFile(String licenseId)
+    {
+        return call(() -> this.ownerLicenses.getLicenseFile(licenseId));
+    }
+
+    /**
+     * Issues or renews licenses for the current user, within the current user's policy.
+     *
+     * @param fields the fields of the request, named as in the REST API ({@code licensee} is a map with
+     *     {@code firstName}, {@code lastName} and {@code email}); the blank values are left out
+     * @param formToken the CSRF token of the form
+     * @return the issued licenses, or {@code null} if they can't be issued (see {@link #getLastError()})
+     */
+    public IssueResponse issue(Map<String, Object> fields, String formToken)
+    {
+        return call(() -> {
+            if (!this.csrfToken.isTokenValid(formToken)) {
+                throw invalidToken();
+            }
+            return this.ownerLicenses.issue(fields);
+        });
     }
 
     /**
@@ -179,8 +236,30 @@ public class IssuingScriptService implements ScriptService
         }
     }
 
+    private <T> T call(OwnerCall<T> call)
+    {
+        this.execution.getContext().removeProperty(ERROR_KEY);
+        try {
+            return call.call();
+        } catch (IssuingException e) {
+            setError(e);
+            return null;
+        }
+    }
+
+    private static IssuingException invalidToken()
+    {
+        return IssuingErrors.forbidden("invalidToken", "The form token is invalid.");
+    }
+
     private void setError(IssuingException error)
     {
         this.execution.getContext().setProperty(ERROR_KEY, error);
+    }
+
+    @FunctionalInterface
+    private interface OwnerCall<T>
+    {
+        T call() throws IssuingException;
     }
 }

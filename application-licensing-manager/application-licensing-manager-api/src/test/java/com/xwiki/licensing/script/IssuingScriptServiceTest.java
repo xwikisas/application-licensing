@@ -21,6 +21,7 @@ package com.xwiki.licensing.script;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,8 +41,12 @@ import com.xwiki.licensing.internal.issuing.AccountUsage;
 import com.xwiki.licensing.internal.issuing.ApiConfiguration;
 import com.xwiki.licensing.internal.issuing.ImportResult;
 import com.xwiki.licensing.internal.issuing.InstanceImporter;
+import com.xwiki.licensing.internal.issuing.OwnerLicenses;
 import com.xwiki.licensing.internal.issuing.UsageReport;
 import com.xwiki.licensing.manager.IssuingException;
+import com.xwiki.licensing.manager.rest.model.InstanceLicenses;
+import com.xwiki.licensing.manager.rest.model.IssueResponse;
+import com.xwiki.licensing.manager.rest.model.PolicyView;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -95,6 +100,9 @@ class IssuingScriptServiceTest
 
     @MockComponent
     private UsageReport usageReport;
+
+    @MockComponent
+    private OwnerLicenses ownerLicenses;
 
     private final ImportResult result = mock(ImportResult.class);
 
@@ -181,5 +189,56 @@ class IssuingScriptServiceTest
         assertNull(this.scriptService.getReportCsv(FROM, TO));
         assertEquals("notAllowed", this.scriptService.getLastError().getCode());
         verify(this.usageReport, never()).toCsv(any());
+    }
+
+    @Test
+    void ownerReads() throws Exception
+    {
+        PolicyView policy = new PolicyView();
+        InstanceLicenses instance = new InstanceLicenses();
+        byte[] file = { 1, 2 };
+        when(this.ownerLicenses.getPolicy()).thenReturn(policy);
+        when(this.ownerLicenses.getInstance("id")).thenReturn(instance);
+        when(this.ownerLicenses.getLicenseFile("license")).thenReturn(file);
+
+        assertSame(policy, this.scriptService.getPolicy());
+        assertSame(instance, this.scriptService.getInstance("id"));
+        assertSame(file, this.scriptService.getLicenseFile("license"));
+        assertNull(this.scriptService.getLastError());
+    }
+
+    @Test
+    void ownerErrors() throws Exception
+    {
+        IssuingException error = new IssuingException(403, "noPolicy", "No policy");
+        when(this.ownerLicenses.getPolicy()).thenThrow(error);
+        when(this.ownerLicenses.getInstance("id")).thenReturn(new InstanceLicenses());
+
+        assertNull(this.scriptService.getPolicy());
+        assertSame(error, this.scriptService.getLastError());
+
+        // A successful call clears the error of the previous one.
+        this.scriptService.getInstance("id");
+        assertNull(this.scriptService.getLastError());
+    }
+
+    @Test
+    void issue() throws Exception
+    {
+        IssueResponse response = new IssueResponse();
+        Map<String, Object> fields = Map.of("product", "bundle");
+        when(this.ownerLicenses.issue(fields)).thenReturn(response);
+
+        assertSame(response, this.scriptService.issue(fields, "token"));
+    }
+
+    @Test
+    void issueNeedsAValidFormToken() throws Exception
+    {
+        assertNull(this.scriptService.issue(Map.of(), "forged"));
+
+        assertEquals(403, this.scriptService.getLastError().getStatus());
+        assertEquals("invalidToken", this.scriptService.getLastError().getCode());
+        verify(this.ownerLicenses, never()).issue(any());
     }
 }

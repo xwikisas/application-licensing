@@ -48,7 +48,10 @@ import com.xwiki.licensing.manager.rest.model.LicenseKey;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -186,6 +189,18 @@ class LicenseViewsTest
             this.logCapture.getMessage(0));
         assertEquals("Failed to read the signed license [a0000000-0000-4000-8000-000000000001].",
             this.logCapture.getMessage(1));
+    }
+
+    @Test
+    void listWithoutKeys() throws Exception
+    {
+        InstanceLicenses instance = this.views.list(ACCOUNT, PROD_ID, null, null, false, false).get(0);
+
+        assertEquals(3, instance.getLicenses().size());
+        assertNull(instance.getLicenses().get(0).getKey());
+        assertEquals("", instance.getKeys());
+        // The key files are not read.
+        verify(this.generatedLicenseStore, never()).get(any());
     }
 
     @Test

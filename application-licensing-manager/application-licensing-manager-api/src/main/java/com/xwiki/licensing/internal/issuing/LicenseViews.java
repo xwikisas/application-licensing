@@ -80,6 +80,23 @@ public class LicenseViews
     public List<InstanceLicenses> list(DocumentReference account, String instanceId, String environment,
         String product, boolean activeOnly) throws IssuingException
     {
+        return list(account, instanceId, environment, product, activeOnly, true);
+    }
+
+    /**
+     * @param account the calling account
+     * @param instanceId only this instance, or {@code null}
+     * @param environment only the instances of this environment ({@code prod} or {@code test}), or {@code null}
+     * @param product only the instances of this product, or {@code null}
+     * @param activeOnly whether to leave out the expired licenses
+     * @param withKeys whether to read the license keys; without them, the {@code key} of each license is
+     *     {@code null} and the {@code keys} and {@code expirationDate} of each instance are empty
+     * @return the licenses of the account's instances
+     * @throws IssuingException if the environment is invalid (400), or if the records can't be read
+     */
+    public List<InstanceLicenses> list(DocumentReference account, String instanceId, String environment,
+        String product, boolean activeOnly, boolean withKeys) throws IssuingException
+    {
         Environment filter = null;
         if (environment != null) {
             filter = Environment.fromValue(environment).orElseThrow(() -> IssuingErrors.badRequest(
@@ -93,7 +110,7 @@ public class LicenseViews
                     List<LicenseKey> licenses = new ArrayList<>();
                     for (LicenseRecord licenseRecord : this.licenseRecordStore.getGenerated(instance.getInstanceId())) {
                         if (!activeOnly || licenseRecord.getExpirationDate().after(now)) {
-                            licenses.add(toLicenseKey(licenseRecord, getKey(licenseRecord)));
+                            licenses.add(toLicenseKey(licenseRecord, withKeys ? getKey(licenseRecord) : null));
                         }
                     }
                     result.add(toInstanceLicenses(instance, licenses));
