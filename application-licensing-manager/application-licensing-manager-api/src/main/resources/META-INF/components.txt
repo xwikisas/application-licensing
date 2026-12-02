@@ -16,5 +16,6 @@ com.xwiki.licensing.internal.issuing.LicenseFactory
 com.xwiki.licensing.internal.issuing.LicenseViews
 com.xwiki.licensing.internal.issuing.PolicyValidator
 com.xwiki.licensing.internal.issuing.UsageCounter
+com.xwiki.licensing.internal.issuing.VolumeLimits
 com.xwiki.licensing.internal.rest.DefaultLicensesResource
 com.xwiki.licensing.internal.rest.DefaultPolicyResource

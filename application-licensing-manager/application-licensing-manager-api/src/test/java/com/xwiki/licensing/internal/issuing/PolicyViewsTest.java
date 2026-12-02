@@ -56,7 +56,12 @@ class PolicyViewsTest
             .support(List.of("gold", "silver"), "silver").maxIssuancesPerDay(30).volumeLimits(10, 20, 50000L)
             .quota(Policy.QuotaMode.REJECT, null, null).build();
 
-        PolicyView view = PolicyViews.toPolicyView(policy, 7);
+        VolumeUsage volumeUsage = new VolumeUsage();
+        volumeUsage.add("a", Environment.PROD, 100);
+        volumeUsage.add("b", Environment.PROD, 50);
+        volumeUsage.add("c", Environment.TEST, 100);
+
+        PolicyView view = PolicyViews.toPolicyView(policy, 7, volumeUsage);
 
         assertEquals(List.of("bundle"), view.getProducts());
         assertEquals(List.of("prod", "test"), view.getEnvironments());
@@ -77,12 +82,16 @@ class PolicyViewsTest
         assertEquals(50000L, view.getMaxTotalUsers());
         assertEquals("reject", view.getQuotaMode());
         assertEquals(7, view.getUsage().getIssuancesLast24Hours());
+        assertEquals(2L, view.getUsage().getActiveProdInstances());
+        assertEquals(1L, view.getUsage().getActiveTestInstances());
+        // Only production instances count in the users.
+        assertEquals(150L, view.getUsage().getTotalUsers());
     }
 
     @Test
     void toPolicyViewWithDefaults()
     {
-        PolicyView view = PolicyViews.toPolicyView(Policy.builder(ACCOUNT).build(), 0);
+        PolicyView view = PolicyViews.toPolicyView(Policy.builder(ACCOUNT).build(), 0, new VolumeUsage());
 
         assertEquals(List.of(), view.getEnvironments());
         assertNull(view.getProdExpirationLimit());
@@ -90,5 +99,7 @@ class PolicyViewsTest
         assertEquals(List.of("partner"), view.getLicenseeModes());
         assertEquals("alert", view.getQuotaMode());
         assertEquals(25, view.getMaxIssuancesPerDay());
+        assertEquals(0L, view.getUsage().getActiveProdInstances());
+        assertEquals(0L, view.getUsage().getTotalUsers());
     }
 }
