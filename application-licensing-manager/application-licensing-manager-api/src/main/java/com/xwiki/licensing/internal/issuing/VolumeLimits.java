@@ -193,6 +193,32 @@ public class VolumeLimits
     }
 
     /**
+     * @param license a generated license
+     * @param now the current date
+     * @return whether the license is unexpired, which makes its instance active
+     */
+    static boolean isActive(LicenseRecord license, Date now)
+    {
+        return license.getExpirationDate() != null && license.getExpirationDate().after(now);
+    }
+
+    /**
+     * Computes the user count of a production instance from its licenses, the way {@link #getUsage(Policy, Date)}
+     * counts it from the store: the largest user limit among the unexpired licenses that have one, or the unlimited
+     * weight when none has one.
+     *
+     * @param licenses the generated licenses of the instance
+     * @param now the current date
+     * @param unlimited the weight of an unlimited instance, see {@link #getUnlimitedWeight(Policy)}
+     * @return the user count of the instance in the total
+     */
+    static long getUserCount(List<LicenseRecord> licenses, Date now, long unlimited)
+    {
+        return licenses.stream().filter(license -> isActive(license, now) && license.getMaxUserCount() != null)
+            .mapToLong(license -> getWeight(license.getMaxUserCount(), unlimited)).max().orElse(unlimited);
+    }
+
+    /**
      * @param userCount the user limit of a license: negative for unlimited, {@link Long#MAX_VALUE} or {@code null}
      *     when unspecified
      * @param unlimited the weight of an unlimited instance

@@ -68,6 +68,9 @@ public class InstanceRecordStore
 {
     private static final String ACCOUNTS_PARAMETER = "accounts";
 
+    private static final String FROM_RECORDS = "select doc.name from Document doc, doc.object(" + CLASS_NAME
+        + ") instance";
+
     @Inject
     private Provider<XWikiContext> contextProvider;
 
@@ -157,8 +160,7 @@ public class InstanceRecordStore
     public List<InstanceRecord> getInstances(DocumentReference account, Environment environment, String product)
         throws XWikiException, QueryException
     {
-        StringBuilder statement = new StringBuilder("select doc.name from Document doc, doc.object(")
-            .append(CLASS_NAME).append(") instance where instance.account in (:")
+        StringBuilder statement = new StringBuilder(FROM_RECORDS).append(" where instance.account in (:")
             .append(ACCOUNTS_PARAMETER).append(')');
         if (environment != null) {
             statement.append(" and instance.environment = :environment");
@@ -177,8 +179,25 @@ public class InstanceRecordStore
             query.bindValue(PRODUCT, product);
         }
 
+        return read(query.execute());
+    }
+
+    /**
+     * @return the records of all the instances, of every account, ordered by instance id
+     * @throws XWikiException if a record can't be read
+     * @throws QueryException if the query fails
+     */
+    public List<InstanceRecord> getAllInstances() throws XWikiException, QueryException
+    {
+        Query query = this.queryManager.createQuery(FROM_RECORDS + " order by doc.name", Query.XWQL)
+            .setWiki(this.configuration.getMainWiki().getName());
+        return read(query.execute());
+    }
+
+    private List<InstanceRecord> read(List<Object> names) throws XWikiException
+    {
         List<InstanceRecord> instances = new ArrayList<>();
-        for (Object name : query.execute()) {
+        for (Object name : names) {
             Optional<InstanceRecord> instance = this.configuration.getInstance((String) name);
             instance.ifPresent(instances::add);
         }

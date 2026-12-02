@@ -1,0 +1,186 @@
+/*
+ * See the NOTICE file distributed with this work for additional
+ * information regarding copyright ownership.
+ *
+ * This is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License as
+ * published by the Free Software Foundation; either version 2.1 of
+ * the License, or (at your option) any later version.
+ *
+ * This software is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this software; if not, write to the Free
+ * Software Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA
+ * 02110-1301 USA, or see the FSF site: http://www.fsf.org.
+ */
+package com.xwiki.licensing.script;
+
+import java.util.Date;
+import java.util.List;
+
+import javax.inject.Inject;
+import javax.inject.Named;
+import javax.inject.Singleton;
+
+import org.apache.commons.lang3.StringUtils;
+import org.xwiki.component.annotation.Component;
+import org.xwiki.context.Execution;
+import org.xwiki.csrf.CSRFToken;
+import org.xwiki.model.reference.DocumentReference;
+import org.xwiki.model.reference.DocumentReferenceResolver;
+import org.xwiki.script.service.ScriptService;
+import org.xwiki.security.authorization.ContextualAuthorizationManager;
+import org.xwiki.security.authorization.Right;
+import org.xwiki.stability.Unstable;
+
+import com.xwiki.licensing.internal.issuing.AccountUsage;
+import com.xwiki.licensing.internal.issuing.ApiConfiguration;
+import com.xwiki.licensing.internal.issuing.ImportResult;
+import com.xwiki.licensing.internal.issuing.InstanceImporter;
+import com.xwiki.licensing.internal.issuing.IssuingErrors;
+import com.xwiki.licensing.internal.issuing.UsageReport;
+import com.xwiki.licensing.manager.IssuingException;
+
+/**
+ * Script service of the License Issuing API store pages ({@code License.API.*}), reached as
+ * {@code $services.licensing.manager.issuing}. The import and the usage report need admin rights on the main wiki.
+ * Errors are not thrown: the methods return {@code null} and the error is available from {@link #getLastError()}.
+ * The results are internal classes, meant for the {@code License.API.*} pages only.
+ *
+ * @version $Id$
+ * @since 1.34
+ */
+@Component
+@Named(IssuingScriptService.ROLE_HINT)
+@Singleton
+@Unstable
+public class IssuingScriptService implements ScriptService
+{
+    /**
+     * The hint of this script service.
+     */
+    public static final String ROLE_HINT = "licensing.manager.issuing";
+
+    private static final String ERROR_KEY = "scriptservice." + ROLE_HINT + ".error";
+
+    @Inject
+    private Execution execution;
+
+    @Inject
+    private ContextualAuthorizationManager authorization;
+
+    @Inject
+    private CSRFToken csrfToken;
+
+    @Inject
+    private DocumentReferenceResolver<String> documentReferenceResolver;
+
+    @Inject
+    private ApiConfiguration configuration;
+
+    @Inject
+    private InstanceImporter importer;
+
+    @Inject
+    private UsageReport usageReport;
+
+    /**
+     * Checks a list of instances to import, without writing anything (dry run).
+     *
+     * @param account the account the instances are imported for, relative to the main wiki
+     * @param productId the product the instances are licensed for
+     * @param csv one {@code instanceId,environment[,domain]} per line
+     * @return the outcome of each line, or {@code null} if the import can't run (see {@link #getLastError()})
+     */
+    public ImportResult checkImport(String account, String productId, String csv)
+    {
+        return importInstances(account, productId, csv, true);
+    }
+
+    /**
+     * Imports a list of instances: creates the instance records of the lines that pass the checks.
+     *
+     * @param account the account the instances are imported for, relative to the main wiki
+     * @param productId the product the instances are licensed for
+     * @param csv one {@code instanceId,environment[,domain]} per line
+     * @param formToken the CSRF token of the form
+     * @return the outcome of each line, or {@code null} if the import can't run (see {@link #getLastError()})
+     */
+    public ImportResult importInstances(String account, String productId, String csv, String formToken)
+    {
+        if (!this.csrfToken.isTokenValid(formToken)) {
+            setError(IssuingErrors.forbidden("invalidToken", "The form token is invalid."));
+            return null;
+        }
+        return importInstances(account, productId, csv, false);
+    }
+
+    /**
+     * @param from the start of the period, included
+     * @param to the end of the period, excluded
+     * @return the usage of each account, or {@code null} on error (see {@link #getLastError()})
+     */
+    public List<AccountUsage> getReport(Date from, Date to)
+    {
+        try {
+            checkAdmin();
+            return this.usageReport.getReport(from, to, new Date());
+        } catch (IssuingException e) {
+            setError(e);
+            return null;
+        }
+    }
+
+    /**
+     * @param from the start of the period, included
+     * @param to the end of the period, excluded
+     * @return the usage report as CSV, one line per instance, or {@code null} on error (see {@link #getLastError()})
+     */
+    public String getReportCsv(Date from, Date to)
+    {
+        List<AccountUsage> report = getReport(from, to);
+        return report != null ? this.usageReport.toCsv(report) : null;
+    }
+
+    /**
+     * @return the error of the last call of this script service in the current request, or {@code null}
+     */
+    public IssuingException getLastError()
+    {
+        return (IssuingException) this.execution.getContext().getProperty(ERROR_KEY);
+    }
+
+    private ImportResult importInstances(String account, String productId, String csv, boolean dryRun)
+    {
+        try {
+            checkAdmin();
+            if (StringUtils.isBlank(account)) {
+                throw IssuingErrors.badRequest(IssuingErrors.INVALID_REQUEST, "The account is required.");
+            }
+            DocumentReference accountReference =
+                this.documentReferenceResolver.resolve(account, this.configuration.getMainWiki());
+            return this.importer.importInstances(accountReference, productId, csv, dryRun);
+        } catch (IssuingException e) {
+            setError(e);
+            return null;
+        }
+    }
+
+    private void checkAdmin() throws IssuingException
+    {
+        this.execution.getContext().removeProperty(ERROR_KEY);
+        if (!this.authorization.hasAccess(Right.ADMIN, this.configuration.getMainWiki())) {
+            throw IssuingErrors.forbidden("notAllowed",
+                "Only administrators of the main wiki can import instances and see the usage report.");
+        }
+    }
+
+    private void setError(IssuingException error)
+    {
+        this.execution.getContext().setProperty(ERROR_KEY, error);
+    }
+}

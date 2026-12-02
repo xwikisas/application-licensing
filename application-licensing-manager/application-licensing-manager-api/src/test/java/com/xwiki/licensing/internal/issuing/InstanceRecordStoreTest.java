@@ -190,6 +190,21 @@ class InstanceRecordStoreTest
     }
 
     @Test
+    void getAllInstances() throws Exception
+    {
+        InstanceRecord first = new InstanceRecord("first", ACCOUNT, Environment.PROD, null, "bundle",
+            InstanceRecord.Origin.IMPORT, this.created);
+        when(this.configuration.getInstance("first")).thenReturn(Optional.of(first));
+        Query query = mock(Query.class);
+        when(this.queryManager.createQuery("select doc.name from Document doc, "
+            + "doc.object(License.Code.API.InstanceClass) instance order by doc.name", Query.XWQL)).thenReturn(query);
+        when(query.setWiki("xwiki")).thenReturn(query);
+        when(query.execute()).thenReturn(List.of("first", "deleted"));
+
+        assertEquals(List.of(first), this.store.getAllInstances());
+    }
+
+    @Test
     void getAccountValues()
     {
         assertEquals(ACCOUNT_VALUES, this.store.getAccountValues(ACCOUNT));

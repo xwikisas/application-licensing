@@ -19,3 +19,6 @@ com.xwiki.licensing.internal.issuing.UsageCounter
 com.xwiki.licensing.internal.issuing.VolumeLimits
 com.xwiki.licensing.internal.rest.DefaultLicensesResource
 com.xwiki.licensing.internal.rest.DefaultPolicyResource
+com.xwiki.licensing.internal.issuing.InstanceImporter
+com.xwiki.licensing.internal.issuing.UsageReport
+com.xwiki.licensing.script.IssuingScriptService
