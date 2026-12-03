@@ -19,8 +19,8 @@ The API creates the license records and the signed licenses exactly like the *Ge
 keys, same `generated-licenses` file store. The instance records are what ties a license to
 an account; they are used for the policy checks, the usage counts and the report.
 
-The classes (`License.Code.API.ProductClass`, `PolicyClass`, `InstanceClass`) are created automatically when the
-extension starts.
+The classes (`License.Code.API.ProductClass`, `PolicyClass`, `InstanceClass`, `IssuedLicenseClass`) are created
+automatically when the extension starts.
 
 ## 1. Check the license generation setup
 
@@ -115,7 +115,8 @@ Imported instances are counted in the usage like the others, and the account can
 * A test instance gets trial licenses. Its environment can't change to `prod`, because a newer trial license would replace
   the paid one on the wiki; a staging instance that goes to production gets a new instance id.
 * Licenses issued through the API appear in `License.Data` like the others, so the existing Sales tools (download,
-  *Copy and Extend*) work on them too. Their `origin` field is `api`.
+  *Copy and Extend*) work on them too. `License.Code.LicenseDetailsClass` is unchanged: the API marks its records with an
+  extra `License.Code.API.IssuedLicenseClass` object holding the account that requested the license.
 * For an account's instance, the API only takes into account its own licenses: the ones it issued, the paid and free
   licenses, and the licenses issued before the instance was imported. The trial licenses that the store issues to any
   wiki that asks for the instance id are left out of renewals, keys, usage and limits.

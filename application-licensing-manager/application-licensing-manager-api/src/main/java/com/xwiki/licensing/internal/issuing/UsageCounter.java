@@ -34,6 +34,7 @@ import org.xwiki.query.Query;
 import org.xwiki.query.QueryException;
 import org.xwiki.query.QueryManager;
 
+import com.xwiki.licensing.internal.issuing.LicenseRecordStore.OwnRecordFilter;
 import com.xwiki.licensing.manager.IssuingException;
 
 /**
@@ -56,14 +57,14 @@ public class UsageCounter
 
     /**
      * The generated licenses of the account's instances issued since a date, to run once per condition of
-     * {@link LicenseRecordStore#getOwnRecordConditions(String)}: the trials that the store issues to whoever knows an
-     * instance id don't count.
+     * {@link LicenseRecordStore#getOwnRecordFilters(String)} (the join of the filter goes in place of {@code %s}): the
+     * trials that the store issues to whoever knows an instance id don't count.
      */
     private static final String ISSUE_DATES_QUERY = "select license.issueDate from Document doc, "
-        + "doc.object(License.Code.LicenseDetailsClass) license, Document instanceDoc, "
+        + "doc.object(License.Code.LicenseDetailsClass) license%s, Document instanceDoc, "
         + "instanceDoc.object(License.Code.API.InstanceClass) instance "
         + "where license.instanceId = instance.instanceId and instance.account in (:accounts) "
-        + "and license.hasLicense = 1 and license.issueDate > :since and ";
+        + "and license.hasLicense = 1 and license.issueDate > :since and %s";
 
     @Inject
     private QueryManager queryManager;
@@ -126,8 +127,9 @@ public class UsageCounter
     {
         try {
             List<Date> issueDates = new ArrayList<>();
-            for (String condition : LicenseRecordStore.getOwnRecordConditions("instance.createdDate")) {
-                issueDates.addAll(this.queryManager.createQuery(ISSUE_DATES_QUERY + condition, Query.XWQL)
+            for (OwnRecordFilter own : LicenseRecordStore.getOwnRecordFilters("instance.createdDate")) {
+                String statement = String.format(ISSUE_DATES_QUERY, own.getJoin(), own.getCondition());
+                issueDates.addAll(this.queryManager.createQuery(statement, Query.XWQL)
                     .setWiki(this.configuration.getMainWiki().getName())
                     .bindValue("accounts", this.instanceRecordStore.getAccountValues(account))
                     .bindValue("since", new Date(now.getTime() - WINDOW)).<Date>execute());

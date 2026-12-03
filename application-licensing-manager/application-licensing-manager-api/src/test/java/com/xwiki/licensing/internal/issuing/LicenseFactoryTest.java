@@ -128,7 +128,8 @@ class LicenseFactoryTest
         assertEquals(Date.from(ISSUE.plusYears(1).toInstant()), licenseRecord.getExpirationDate());
         assertTrue(licenseRecord.hasLicense());
         assertTrue(licenseRecord.isSendEmails());
-        assertEquals(LicenseRecordStore.ORIGIN_API, licenseRecord.getOrigin());
+        // The record is marked as issued by the API for the account.
+        assertEquals(ACCOUNT, licenseRecord.getIssuingAccount());
     }
 
     @Test

@@ -34,10 +34,12 @@ import org.xwiki.test.junit5.mockito.ComponentTest;
 import org.xwiki.test.junit5.mockito.InjectMockComponents;
 import org.xwiki.test.junit5.mockito.MockComponent;
 
+import com.xwiki.licensing.internal.issuing.LicenseRecordStore.OwnRecordFilter;
 import com.xwiki.licensing.manager.IssuingException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.AdditionalMatchers.and;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
@@ -122,8 +124,11 @@ class VolumeLimitsTest
         verify(this.queryManager, times(2)).createQuery(contains("and instance.environment = 'prod'"),
             eq(Query.XWQL));
         // Not the trials that the store issued to whoever knows the instance id.
-        for (String condition : LicenseRecordStore.getOwnRecordConditions("instance.createdDate")) {
-            verify(this.queryManager, times(2)).createQuery(endsWith(" and " + condition), eq(Query.XWQL));
+        for (OwnRecordFilter own : LicenseRecordStore.getOwnRecordFilters("instance.createdDate")) {
+            verify(this.queryManager, times(2)).createQuery(
+                and(contains("license" + own.getJoin() + ", Document instanceDoc"),
+                    endsWith(" and " + own.getCondition())),
+                eq(Query.XWQL));
         }
     }
 

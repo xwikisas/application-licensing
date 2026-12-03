@@ -5,6 +5,7 @@ com.xwiki.licensing.internal.issuing.LicensedDependencyResolver
 com.xwiki.licensing.internal.issuing.LicenseRecordStore
 com.xwiki.licensing.internal.issuing.LicenseSigner
 com.xwiki.licensing.internal.issuing.model.InstanceClassInitializer
+com.xwiki.licensing.internal.issuing.model.IssuedLicenseClassInitializer
 com.xwiki.licensing.internal.issuing.model.PolicyClassInitializer
 com.xwiki.licensing.internal.issuing.model.ProductClassInitializer
 com.xwiki.licensing.internal.issuing.GeneratedLicenseStore

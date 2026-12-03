@@ -27,6 +27,7 @@ import java.util.Locale;
 import java.util.Optional;
 
 import javax.inject.Inject;
+import javax.inject.Named;
 import javax.inject.Provider;
 import javax.inject.Singleton;
 
@@ -35,6 +36,7 @@ import org.xwiki.component.annotation.Component;
 import org.xwiki.model.document.DocumentAuthors;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.DocumentReferenceResolver;
+import org.xwiki.model.reference.EntityReferenceSerializer;
 import org.xwiki.model.reference.LocalDocumentReference;
 import org.xwiki.query.Query;
 import org.xwiki.query.QueryException;
@@ -46,11 +48,13 @@ import com.xpn.xwiki.XWikiException;
 import com.xpn.xwiki.doc.XWikiDocument;
 import com.xpn.xwiki.objects.BaseObject;
 import com.xwiki.licensing.LicenseType;
+import com.xwiki.licensing.internal.issuing.model.IssuedLicenseClassInitializer;
 
 /**
  * Reads and writes the license records ({@code License.Data.<licenseId>} pages). It writes them the way the
- * {@code License.Code.LicenseDetailsMacros} macros do, so that the records created by the API can't be told apart
- * from the ones created by Sales.
+ * {@code License.Code.LicenseDetailsMacros} macros do, so that the store and Sales handle the records created by the
+ * API like their own. The API only adds a {@code License.Code.API.IssuedLicenseClass} object to them, which tells them
+ * apart from the others.
  *
  * @version $Id$
  * @since 1.34
@@ -74,11 +78,6 @@ public class LicenseRecordStore
      */
     public static final LocalDocumentReference DETAILS_CLASS =
         new LocalDocumentReference(CODE_SPACE, "LicenseDetailsClass");
-
-    /**
-     * The origin of the records created by the License Issuing API.
-     */
-    public static final String ORIGIN_API = "api";
 
     static final String LICENSE_ID = "licenseId";
 
@@ -110,24 +109,28 @@ public class LicenseRecordStore
 
     static final String SEND_EMAILS = "sendEmails";
 
-    static final String ORIGIN = "origin";
-
     /**
-     * See {@link #getOwnRecordConditions(String)}.
+     * See {@link #getOwnRecordFilters(String)}.
      */
     private static final String OWN_HISTORY = "(license.type <> 'trial' or license.issueDate <= %s)";
 
-    private static final String OWN_API_TRIALS =
-        "license.type = 'trial' and license.issueDate > %s and license.origin = '" + ORIGIN_API + "'";
+    private static final String API_TRIALS_JOIN =
+        ", doc.object(" + IssuedLicenseClassInitializer.CLASS_NAME + ") issued";
 
-    private static final String FROM_RECORDS = "from doc.object(License.Code.LicenseDetailsClass) license ";
+    private static final String API_TRIALS = "license.type = 'trial' and license.issueDate > %s";
+
+    private static final String FROM_RECORDS_ONLY = "from doc.object(License.Code.LicenseDetailsClass) license";
+
+    private static final String FROM_RECORDS = FROM_RECORDS_ONLY + ' ';
 
     private static final String LATEST_FIRST =
         "order by license.issueDate desc, license.expirationDate desc, doc.creationDate desc";
 
     private static final String INSTANCE_QUERY = FROM_RECORDS + "where license.instanceId = :instanceId";
 
-    private static final String GENERATED = INSTANCE_QUERY + " and license.hasLicense = 1 ";
+    private static final String WHERE_GENERATED = "where license.instanceId = :instanceId and license.hasLicense = 1 ";
+
+    private static final String GENERATED = FROM_RECORDS + WHERE_GENERATED;
 
     private static final String GENERATED_QUERY = GENERATED + LATEST_FIRST;
 
@@ -160,7 +163,47 @@ public class LicenseRecordStore
     private DocumentReferenceResolver<String> documentReferenceResolver;
 
     @Inject
+    @Named("compactwiki")
+    private EntityReferenceSerializer<String> compactSerializer;
+
+    @Inject
     private ApiConfiguration configuration;
+
+    /**
+     * Restricts the license records of an instance to its own ones. Each filter is run in a separate query: the
+     * results of the filters don't overlap.
+     *
+     * @version $Id$
+     */
+    public static final class OwnRecordFilter
+    {
+        private final String join;
+
+        private final String condition;
+
+        OwnRecordFilter(String join, String condition)
+        {
+            this.join = join;
+            this.condition = condition;
+        }
+
+        /**
+         * @return what to add to the {@code from} clause right after the {@code license} object (empty, or starting
+         *     with a comma)
+         */
+        public String getJoin()
+        {
+            return this.join;
+        }
+
+        /**
+         * @return the condition to add to the {@code where} clause
+         */
+        public String getCondition()
+        {
+            return this.condition;
+        }
+    }
 
     /**
      * Creates the record of a license. The record page must not exist yet.
@@ -197,9 +240,7 @@ public class LicenseRecordStore
         object.set(EXPIRATION_DATE, licenseRecord.getExpirationDate(), xcontext);
         object.set(HAS_LICENSE, toInt(licenseRecord.hasLicense()), xcontext);
         object.set(SEND_EMAILS, toInt(licenseRecord.isSendEmails()), xcontext);
-        if (StringUtils.isNotEmpty(licenseRecord.getOrigin())) {
-            object.set(ORIGIN, licenseRecord.getOrigin(), xcontext);
-        }
+        markIssuedByApi(document, licenseRecord, xcontext);
 
         UserReference author = this.configuration.getRecordAuthor();
         DocumentAuthors authors = document.getAuthors();
@@ -209,6 +250,16 @@ public class LicenseRecordStore
         authors.setContentAuthor(author);
         // Same comment as #generateLicense, since the API creates the record and the license at once.
         xcontext.getWiki().saveDocument(document, "License generated", true, xcontext);
+    }
+
+    private void markIssuedByApi(XWikiDocument document, LicenseRecord licenseRecord, XWikiContext xcontext)
+        throws XWikiException
+    {
+        if (licenseRecord.getIssuingAccount() != null) {
+            BaseObject issued = document.newXObject(IssuedLicenseClassInitializer.CLASS_REFERENCE, xcontext);
+            issued.set(IssuedLicenseClassInitializer.ACCOUNT, this.compactSerializer.serialize(
+                licenseRecord.getIssuingAccount(), this.configuration.getMainWiki()), xcontext);
+        }
     }
 
     /**
@@ -245,22 +296,24 @@ public class LicenseRecordStore
      * </ul>
      * The trial licenses issued later by anything else than the API are left out: the store issues trials to anyone
      * who knows an instance id, so they must not decide the licensee, the expiration, the keys or the usage of an
-     * account's instance. XWQL can't express this as one condition (a record without origin, from the store or Sales,
-     * has no {@code origin} property, which leaves it out of any query using it), so it's two queries whose results
-     * don't overlap.
+     * account's instance. The API marks its records with a {@code License.Code.API.IssuedLicenseClass} object, and
+     * XWQL can only require an object through a join, which would leave out the records without it, so it's two
+     * queries whose results don't overlap.
      *
      * @param createdDate the creation date of the instance record in the query: a parameter or a property of the
      *     instance object
-     * @return the two conditions on the {@code license} object, to run in separate queries
+     * @return the two filters on the {@code license} object (the object of the record page {@code doc}), to run in
+     *     separate queries
      */
-    public static List<String> getOwnRecordConditions(String createdDate)
+    public static List<OwnRecordFilter> getOwnRecordFilters(String createdDate)
     {
-        return List.of(String.format(OWN_HISTORY, createdDate), String.format(OWN_API_TRIALS, createdDate));
+        return List.of(new OwnRecordFilter("", String.format(OWN_HISTORY, createdDate)),
+            new OwnRecordFilter(API_TRIALS_JOIN, String.format(API_TRIALS, createdDate)));
     }
 
     /**
      * Finds the license currently in use for a feature on an API instance, choosing among its generated licenses (see
-     * {@link #getOwnRecordConditions(String)}) the way the {@code #getLicenseQuery} macro does: latest issue date
+     * {@link #getOwnRecordFilters(String)}) the way the {@code #getLicenseQuery} macro does: latest issue date
      * first, then latest expiration date.
      *
      * @param instance an instance record
@@ -277,7 +330,7 @@ public class LicenseRecordStore
 
     /**
      * @param instance an instance record
-     * @return the records of the generated licenses of the API instance (see {@link #getOwnRecordConditions(String)}),
+     * @return the records of the generated licenses of the API instance (see {@link #getOwnRecordFilters(String)}),
      *     the latest issued first
      * @throws XWikiException if the records can't be read
      * @throws QueryException if the query fails
@@ -293,8 +346,9 @@ public class LicenseRecordStore
         // An instance record always has a creation date; without it, no license counts as history.
         Date createdDate = instance.getCreatedDate() != null ? instance.getCreatedDate() : new Date(0);
         List<LicenseRecord> records = new ArrayList<>();
-        for (String condition : getOwnRecordConditions(CREATED_DATE_PARAMETER)) {
-            Query query = createQuery(GENERATED + filter + "and " + condition + ' ' + LATEST_FIRST)
+        for (OwnRecordFilter own : getOwnRecordFilters(CREATED_DATE_PARAMETER)) {
+            Query query = createQuery(FROM_RECORDS_ONLY + own.getJoin() + ' ' + WHERE_GENERATED + filter + "and "
+                + own.getCondition() + ' ' + LATEST_FIRST)
                 .bindValue(INSTANCE_ID_PARAMETER, instance.getInstanceId())
                 .bindValue(CREATED_DATE_PARAMETER.substring(1), createdDate);
             if (featureId != null) {
@@ -357,7 +411,8 @@ public class LicenseRecordStore
     private Optional<LicenseRecord> read(DocumentReference reference) throws XWikiException
     {
         XWikiContext xcontext = this.contextProvider.get();
-        BaseObject object = xcontext.getWiki().getDocument(reference, xcontext).getXObject(DETAILS_CLASS);
+        XWikiDocument document = xcontext.getWiki().getDocument(reference, xcontext);
+        BaseObject object = document.getXObject(DETAILS_CLASS);
         if (object == null) {
             return Optional.empty();
         }
@@ -380,7 +435,11 @@ public class LicenseRecordStore
         licenseRecord.setExpirationDate(object.getDateValue(EXPIRATION_DATE));
         licenseRecord.setHasLicense(object.getIntValue(HAS_LICENSE) == 1);
         licenseRecord.setSendEmails(object.getIntValue(SEND_EMAILS) == 1);
-        licenseRecord.setOrigin(StringUtils.trimToNull(object.getStringValue(ORIGIN)));
+        BaseObject issued = document.getXObject(IssuedLicenseClassInitializer.CLASS_REFERENCE);
+        if (issued != null) {
+            String account = StringUtils.trimToNull(issued.getStringValue(IssuedLicenseClassInitializer.ACCOUNT));
+            licenseRecord.setIssuingAccount(account != null ? resolve(account) : null);
+        }
         return Optional.of(licenseRecord);
     }
 

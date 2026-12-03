@@ -23,6 +23,8 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
+import org.xwiki.model.reference.DocumentReference;
+
 import com.xwiki.licensing.LicenseType;
 
 /**
@@ -64,7 +66,7 @@ public class LicenseRecord
 
     private boolean sendEmails;
 
-    private String origin;
+    private DocumentReference issuingAccount;
 
     /**
      * @return the license id, which is also the name of the record page
@@ -307,19 +309,19 @@ public class LicenseRecord
     }
 
     /**
-     * @return what created the record: {@link LicenseRecordStore#ORIGIN_API} for the License Issuing API, empty for
-     *     the store pages and Sales
+     * @return the account that requested the license through the License Issuing API, or {@code null} if the record
+     *     was created by the store pages or Sales
      */
-    public String getOrigin()
+    public DocumentReference getIssuingAccount()
     {
-        return this.origin;
+        return this.issuingAccount;
     }
 
     /**
-     * @param origin what created the record
+     * @param issuingAccount the account that requested the license through the License Issuing API
      */
-    public void setOrigin(String origin)
+    public void setIssuingAccount(DocumentReference issuingAccount)
     {
-        this.origin = origin;
+        this.issuingAccount = issuingAccount;
     }
 }

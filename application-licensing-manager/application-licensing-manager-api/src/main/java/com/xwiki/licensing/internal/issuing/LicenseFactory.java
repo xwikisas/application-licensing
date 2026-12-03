@@ -97,7 +97,7 @@ public class LicenseFactory
         licenseRecord.setExpirationDate(getExpirationDate(plan, instanceId, featureId, issueDate));
         licenseRecord.setHasLicense(true);
         licenseRecord.setSendEmails(plan.getPolicy().isSendExpirationReminders());
-        licenseRecord.setOrigin(LicenseRecordStore.ORIGIN_API);
+        licenseRecord.setIssuingAccount(plan.getPolicy().getAccount());
 
         ZonedDateTime issue = issueDate.toInstant().atZone(ZoneId.systemDefault());
         try {

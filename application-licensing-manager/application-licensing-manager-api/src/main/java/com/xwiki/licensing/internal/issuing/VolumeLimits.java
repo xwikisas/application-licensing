@@ -34,6 +34,7 @@ import org.xwiki.query.Query;
 import org.xwiki.query.QueryException;
 import org.xwiki.query.QueryManager;
 
+import com.xwiki.licensing.internal.issuing.LicenseRecordStore.OwnRecordFilter;
 import com.xwiki.licensing.manager.IssuingException;
 
 /**
@@ -58,7 +59,7 @@ public class VolumeLimits
     private static final String INSTANCE_CREATED_DATE = "instance.createdDate";
 
     private static final String ACTIVE_LICENSES = "from Document doc, "
-        + "doc.object(License.Code.LicenseDetailsClass) license, Document instanceDoc, "
+        + "doc.object(License.Code.LicenseDetailsClass) license%s, Document instanceDoc, "
         + "instanceDoc.object(License.Code.API.InstanceClass) instance "
         + "where license.instanceId = instance.instanceId and instance.account in (:accounts) "
         + "and license.hasLicense = 1 and license.expirationDate > :now";
@@ -177,7 +178,7 @@ public class VolumeLimits
     }
 
     /**
-     * Runs the statement once per condition of {@link LicenseRecordStore#getOwnRecordConditions(String)}, so that only
+     * Runs the statement once per filter of {@link LicenseRecordStore#getOwnRecordFilters(String)}, so that only
      * the instances' own licenses count (not the trials that the store issued to whoever knows the instance id). The
      * results don't overlap, and counting a row twice wouldn't matter anyway ({@link VolumeUsage#add} keeps one value
      * per instance).
@@ -185,8 +186,9 @@ public class VolumeLimits
     private List<Object[]> execute(String statement, Policy policy, Date now) throws QueryException
     {
         List<Object[]> rows = new ArrayList<>();
-        for (String condition : LicenseRecordStore.getOwnRecordConditions(INSTANCE_CREATED_DATE)) {
-            rows.addAll(this.queryManager.createQuery(statement + " and " + condition, Query.XWQL)
+        for (OwnRecordFilter own : LicenseRecordStore.getOwnRecordFilters(INSTANCE_CREATED_DATE)) {
+            String ownStatement = String.format(statement, own.getJoin()) + " and " + own.getCondition();
+            rows.addAll(this.queryManager.createQuery(ownStatement, Query.XWQL)
                 .setWiki(this.configuration.getMainWiki().getName())
                 .bindValue("accounts", this.instanceRecordStore.getAccountValues(policy.getAccount()))
                 .bindValue("now", now).<Object[]>execute());

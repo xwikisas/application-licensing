@@ -35,10 +35,12 @@ import org.xwiki.test.junit5.mockito.ComponentTest;
 import org.xwiki.test.junit5.mockito.InjectMockComponents;
 import org.xwiki.test.junit5.mockito.MockComponent;
 
+import com.xwiki.licensing.internal.issuing.LicenseRecordStore.OwnRecordFilter;
 import com.xwiki.licensing.manager.IssuingException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.AdditionalMatchers.and;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.endsWith;
@@ -99,7 +101,7 @@ class UsageCounterTest
         // The issue dates of the first kind of own licenses, oldest first.
         when(this.query.execute()).thenReturn(List.of(ago(22), ago(1)));
         // The trials issued by the API, merged in date order.
-        when(this.queryManager.createQuery(contains("and license.origin = 'api'"), eq(Query.XWQL)))
+        when(this.queryManager.createQuery(contains("doc.object(License.Code.API.IssuedLicenseClass) issued"), eq(Query.XWQL)))
             .thenReturn(this.apiTrialsQuery);
         when(this.apiTrialsQuery.execute()).thenReturn(List.of(ago(23)));
     }
@@ -113,8 +115,11 @@ class UsageCounterTest
 
         verify(this.alerts, never()).rateLimitReached(this.policy);
         // Only the instances' own licenses count, not the trials that the store issued for their ids.
-        for (String condition : LicenseRecordStore.getOwnRecordConditions("instance.createdDate")) {
-            verify(this.queryManager).createQuery(endsWith(" and " + condition), eq(Query.XWQL));
+        for (OwnRecordFilter own : LicenseRecordStore.getOwnRecordFilters("instance.createdDate")) {
+            verify(this.queryManager).createQuery(
+                and(contains("license" + own.getJoin() + ", Document instanceDoc"),
+                    endsWith(" and " + own.getCondition())),
+                eq(Query.XWQL));
         }
     }
 

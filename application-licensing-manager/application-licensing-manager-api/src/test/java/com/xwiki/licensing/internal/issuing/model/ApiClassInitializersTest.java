@@ -96,6 +96,18 @@ class ApiClassInitializersTest
     }
 
     @Test
+    void issuedLicenseClass()
+    {
+        IssuedLicenseClassInitializer initializer = new IssuedLicenseClassInitializer();
+        BaseClass xclass = new BaseClass();
+
+        initializer.createClass(xclass);
+
+        assertTrue(initializer.isMainWikiOnly());
+        assertEquals(List.of(IssuedLicenseClassInitializer.ACCOUNT), List.of(xclass.getPropertyNames()));
+    }
+
+    @Test
     void instanceClass()
     {
         InstanceClassInitializer initializer = new InstanceClassInitializer();

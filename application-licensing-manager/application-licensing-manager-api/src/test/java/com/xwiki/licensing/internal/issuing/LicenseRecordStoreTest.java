@@ -50,6 +50,7 @@ import com.xpn.xwiki.test.junit5.mockito.InjectMockitoOldcore;
 import com.xpn.xwiki.test.junit5.mockito.OldcoreTest;
 import com.xpn.xwiki.test.reference.ReferenceComponentList;
 import com.xwiki.licensing.LicenseType;
+import com.xwiki.licensing.internal.issuing.model.IssuedLicenseClassInitializer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -85,14 +86,21 @@ class LicenseRecordStoreTest
 
     private static final Date CREATED = new Date(1790000000000L);
 
+    private static final String WHERE_GENERATED = "where license.instanceId = :instanceId and license.hasLicense = 1 ";
+
     private static final String GENERATED = "from doc.object(License.Code.LicenseDetailsClass) license "
-        + "where license.instanceId = :instanceId and license.hasLicense = 1 ";
+        + WHERE_GENERATED;
+
+    private static final String GENERATED_BY_API = "from doc.object(License.Code.LicenseDetailsClass) license, "
+        + "doc.object(License.Code.API.IssuedLicenseClass) issued " + WHERE_GENERATED;
+
+    private static final DocumentReference ACCOUNT = new DocumentReference("xwiki", "XWiki", "partner");
 
     private static final String OWN_HISTORY =
         "and (license.type <> 'trial' or license.issueDate <= :createdDate) ";
 
     private static final String OWN_API_TRIALS =
-        "and license.type = 'trial' and license.issueDate > :createdDate and license.origin = 'api' ";
+        "and license.type = 'trial' and license.issueDate > :createdDate ";
 
     private static final String LATEST_FIRST =
         "order by license.issueDate desc, license.expirationDate desc, doc.creationDate desc";
@@ -144,6 +152,8 @@ class LicenseRecordStoreTest
         BaseObject object = document.getXObject(LicenseRecordStore.DETAILS_CLASS);
         assertEquals("paid", object.getStringValue("type"));
         assertEquals(1, object.getIntValue("hasLicense"));
+        // Not issued by the API.
+        assertNull(document.getXObject(IssuedLicenseClassInitializer.CLASS_REFERENCE));
 
         LicenseRecord read = this.store.get(LICENSE_ID).get();
         assertEquals(LICENSE_ID, read.getLicenseId());
@@ -161,6 +171,23 @@ class LicenseRecordStoreTest
         assertEquals(licenseRecord.getExpirationDate(), read.getExpirationDate());
         assertTrue(read.hasLicense());
         assertFalse(read.isSendEmails());
+        assertNull(read.getIssuingAccount());
+    }
+
+    @Test
+    void createAndGetIssuedByTheApi() throws Exception
+    {
+        LicenseRecord licenseRecord = createRecord();
+        licenseRecord.setIssuingAccount(ACCOUNT);
+
+        this.store.create(licenseRecord);
+
+        XWikiDocument document =
+            this.oldcore.getSpyXWiki().getDocument(RECORD, this.oldcore.getXWikiContext());
+        // The API marks its records with an object of its own class, LicenseDetailsClass is unchanged.
+        BaseObject issued = document.getXObject(IssuedLicenseClassInitializer.CLASS_REFERENCE);
+        assertEquals("XWiki.partner", issued.getStringValue("account"));
+        assertEquals(ACCOUNT, this.store.get(LICENSE_ID).get().getIssuingAccount());
     }
 
     @Test
@@ -238,7 +265,7 @@ class LicenseRecordStoreTest
         this.store.create(createRecord());
         Query history = mockQuery(GENERATED + "and (license.featureId = :featureId "
             + "or :featureId member of license.dependentFeatureIds) " + OWN_HISTORY + LATEST_FIRST);
-        Query apiTrials = mockQuery(GENERATED + "and (license.featureId = :featureId "
+        Query apiTrials = mockQuery(GENERATED_BY_API + "and (license.featureId = :featureId "
             + "or :featureId member of license.dependentFeatureIds) " + OWN_API_TRIALS + LATEST_FIRST);
         when(history.<String>execute()).thenReturn(List.of("License.Data." + LICENSE_ID), List.of());
         when(apiTrials.<String>execute()).thenReturn(List.of());
@@ -259,13 +286,13 @@ class LicenseRecordStoreTest
         LicenseRecord apiTrial = createRecord();
         apiTrial.setLicenseId(TRIAL_ID);
         apiTrial.setType(LicenseType.TRIAL);
-        apiTrial.setOrigin(LicenseRecordStore.ORIGIN_API);
+        apiTrial.setIssuingAccount(ACCOUNT);
         apiTrial.setIssueDate(new Date(paid.getIssueDate().getTime() + 1000));
         this.store.create(apiTrial);
         String feature = "and (license.featureId = :featureId or :featureId member of license.dependentFeatureIds) ";
         when(mockQuery(GENERATED + feature + OWN_HISTORY + LATEST_FIRST).<String>execute())
             .thenReturn(List.of("License.Data." + LICENSE_ID));
-        when(mockQuery(GENERATED + feature + OWN_API_TRIALS + LATEST_FIRST).<String>execute())
+        when(mockQuery(GENERATED_BY_API + feature + OWN_API_TRIALS + LATEST_FIRST).<String>execute())
             .thenReturn(List.of("License.Data." + TRIAL_ID));
 
         // The latest issued of the two queries' results.
@@ -292,11 +319,11 @@ class LicenseRecordStoreTest
         LicenseRecord apiTrial = createRecord();
         apiTrial.setLicenseId(TRIAL_ID);
         apiTrial.setType(LicenseType.TRIAL);
-        apiTrial.setOrigin(LicenseRecordStore.ORIGIN_API);
+        apiTrial.setIssuingAccount(ACCOUNT);
         apiTrial.setIssueDate(new Date(paid.getIssueDate().getTime() + 1000));
         this.store.create(apiTrial);
         Query history = mockQuery(GENERATED + OWN_HISTORY + LATEST_FIRST);
-        Query apiTrials = mockQuery(GENERATED + OWN_API_TRIALS + LATEST_FIRST);
+        Query apiTrials = mockQuery(GENERATED_BY_API + OWN_API_TRIALS + LATEST_FIRST);
         // A record deleted since the query ran is skipped.
         when(history.<String>execute()).thenReturn(List.of("License.Data." + LICENSE_ID, "License.Data.deleted"));
         when(apiTrials.<String>execute()).thenReturn(List.of("License.Data." + TRIAL_ID));
@@ -305,8 +332,8 @@ class LicenseRecordStoreTest
 
         // The results of both queries, the latest issued first.
         assertEquals(List.of(TRIAL_ID, LICENSE_ID), records.stream().map(LicenseRecord::getLicenseId).collect(Collectors.toList()));
-        assertEquals(LicenseRecordStore.ORIGIN_API, records.get(0).getOrigin());
-        assertNull(records.get(1).getOrigin());
+        assertEquals(ACCOUNT, records.get(0).getIssuingAccount());
+        assertNull(records.get(1).getIssuingAccount());
         verify(history).bindValue("instanceId", INSTANCE_ID);
         verify(apiTrials).bindValue("createdDate", CREATED);
         verify(history, never()).setLimit(anyInt());
@@ -316,7 +343,7 @@ class LicenseRecordStoreTest
     void getGeneratedWithoutCreationDate() throws Exception
     {
         Query history = mockQuery(GENERATED + OWN_HISTORY + LATEST_FIRST);
-        Query apiTrials = mockQuery(GENERATED + OWN_API_TRIALS + LATEST_FIRST);
+        Query apiTrials = mockQuery(GENERATED_BY_API + OWN_API_TRIALS + LATEST_FIRST);
         when(history.<String>execute()).thenReturn(List.of());
         when(apiTrials.<String>execute()).thenReturn(List.of());
 
@@ -339,11 +366,19 @@ class LicenseRecordStoreTest
     }
 
     @Test
-    void getOwnRecordConditions()
+    void getOwnRecordFilters()
     {
-        assertEquals(List.of("(license.type <> 'trial' or license.issueDate <= instance.createdDate)",
-            "license.type = 'trial' and license.issueDate > instance.createdDate and license.origin = 'api'"),
-            LicenseRecordStore.getOwnRecordConditions("instance.createdDate"));
+        List<LicenseRecordStore.OwnRecordFilter> filters =
+            LicenseRecordStore.getOwnRecordFilters("instance.createdDate");
+
+        assertEquals(2, filters.size());
+        assertEquals("", filters.get(0).getJoin());
+        assertEquals("(license.type <> 'trial' or license.issueDate <= instance.createdDate)",
+            filters.get(0).getCondition());
+        // Only the trials whose record the API marked.
+        assertEquals(", doc.object(License.Code.API.IssuedLicenseClass) issued", filters.get(1).getJoin());
+        assertEquals("license.type = 'trial' and license.issueDate > instance.createdDate",
+            filters.get(1).getCondition());
     }
 
     private static InstanceRecord instance()
@@ -407,7 +442,11 @@ class LicenseRecordStoreTest
         xclass.addDateField("expirationDate", "Expiration Date", "dd/MM/yyyy");
         xclass.addBooleanField("hasLicense", "Has License");
         xclass.addBooleanField("sendEmails", "Send emails");
-        xclass.addTextField("origin", "Origin", 30);
         this.oldcore.getSpyXWiki().saveDocument(classDocument, this.oldcore.getXWikiContext());
+
+        XWikiDocument issuedClassDocument = new XWikiDocument(
+            new DocumentReference(IssuedLicenseClassInitializer.CLASS_REFERENCE, new WikiReference("xwiki")));
+        issuedClassDocument.getXClass().addUsersField("account", "Account", false);
+        this.oldcore.getSpyXWiki().saveDocument(issuedClassDocument, this.oldcore.getXWikiContext());
     }
 }
