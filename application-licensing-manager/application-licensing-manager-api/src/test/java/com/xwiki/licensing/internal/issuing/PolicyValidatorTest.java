@@ -67,6 +67,10 @@ class PolicyValidatorTest
 
     private static final String INSTANCE_ID = "9f1c2e4a-7b3d-4c8e-a1f0-2d5e6b7c8a90";
 
+    private static final String GOLD = "gold";
+
+    private static final String SILVER = "silver";
+
     private static final Product PRODUCT =
         new Product(PRODUCT_ID, List.of("com.xwiki.pro:xwiki-pro-ui", "com.xwiki:injector"), Map.of(),
             List.of("com.xwiki.pro:xwiki-pro-ui"));
@@ -301,6 +305,99 @@ class PolicyValidatorTest
     }
 
     @Test
+    void renewalKeepsTheCurrentLicense() throws Exception
+    {
+        setRenewalPolicy(EnumSet.of(Policy.LicenseeMode.PARTNER, Policy.LicenseeMode.CUSTOMER));
+        setCurrentLicense(record("Cora", "Customer", "cora@customer.example", 15L, SILVER));
+
+        IssuingPlan plan = checkRenewal(request(r -> r.setInstanceId(INSTANCE_ID)));
+
+        assertEquals(15L, plan.getMaxUserCount());
+        assertEquals(SILVER, plan.getSupport());
+        assertEquals("Cora", plan.getLicensee().getFirstName());
+        assertEquals("Customer", plan.getLicensee().getLastName());
+        assertEquals("cora@customer.example", plan.getLicensee().getEmail());
+    }
+
+    @Test
+    void renewalKeepsTheCustomerWithoutSendingIt() throws Exception
+    {
+        // The policy default needs the customer details, which a renewal doesn't have to send.
+        setRenewalPolicy(EnumSet.of(Policy.LicenseeMode.CUSTOMER));
+        setCurrentLicense(record("Cora", "Customer", "cora@customer.example", 15L, SILVER));
+
+        assertEquals("Cora", checkRenewal(request(r -> r.setInstanceId(INSTANCE_ID))).getLicensee().getFirstName());
+    }
+
+    @Test
+    void renewalRequestValuesWin() throws Exception
+    {
+        setRenewalPolicy(EnumSet.of(Policy.LicenseeMode.PARTNER, Policy.LicenseeMode.CUSTOMER));
+        setCurrentLicense(record("Cora", "Customer", "cora@customer.example", 15L, SILVER));
+
+        IssuingPlan plan = checkRenewal(request(r -> {
+            r.setInstanceId(INSTANCE_ID);
+            r.setMaxUserCount(30L);
+            r.setSupport(GOLD);
+            r.setLicenseeMode("partner");
+        }));
+
+        assertEquals(30L, plan.getMaxUserCount());
+        assertEquals(GOLD, plan.getSupport());
+        assertEquals("Partner", plan.getLicensee().getFirstName());
+    }
+
+    @Test
+    void renewalKeepsThePartnerOrNoLicensee() throws Exception
+    {
+        setRenewalPolicy(EnumSet.of(Policy.LicenseeMode.PARTNER, Policy.LicenseeMode.NONE));
+        setCurrentLicense(record("Partner", "Inc", "PARTNER@example.com", 15L, SILVER));
+        assertEquals("partner@example.com",
+            checkRenewal(request(r -> r.setInstanceId(INSTANCE_ID))).getLicensee().getEmail());
+
+        setCurrentLicense(record(null, null, null, 15L, SILVER));
+        assertNull(checkRenewal(request(r -> r.setInstanceId(INSTANCE_ID))).getLicensee().getEmail());
+    }
+
+    @Test
+    void renewalUsesThePolicyDefaultsForValuesItDoesNotAllowAnymore() throws Exception
+    {
+        setRenewalPolicy(EnumSet.of(Policy.LicenseeMode.PARTNER));
+        setCurrentLicense(record("Cora", "Customer", "cora@customer.example", 150L, "platinum"));
+
+        IssuingPlan plan = checkRenewal(request(r -> r.setInstanceId(INSTANCE_ID)));
+
+        assertEquals(20L, plan.getMaxUserCount());
+        assertEquals(GOLD, plan.getSupport());
+        assertEquals("Partner", plan.getLicensee().getFirstName());
+    }
+
+    @Test
+    void renewalKeepsAnUnlimitedLicense() throws Exception
+    {
+        setPolicy(builder -> builder.userCounts(null, 20L));
+        setCurrentLicense(record("Partner", "Inc", "partner@example.com", IssuingPlan.UNLIMITED, null));
+
+        assertEquals(IssuingPlan.UNLIMITED, checkRenewal(request(r -> r.setInstanceId(INSTANCE_ID))).getMaxUserCount());
+    }
+
+    @Test
+    void renewalWithoutLicenseUsesThePolicyDefaults() throws Exception
+    {
+        setRenewalPolicy(EnumSet.of(Policy.LicenseeMode.CUSTOMER));
+        when(this.licenseRecordStore.getGenerated(INSTANCE_ID)).thenReturn(List.of());
+        when(this.configuration.getInstance(INSTANCE_ID))
+            .thenReturn(Optional.of(instance(ACCOUNT, Environment.PROD, PRODUCT_ID)));
+        IssuingPlan plan = this.validator.validate(ACCOUNT, request(r -> r.setInstanceId(INSTANCE_ID)));
+
+        // Nothing to keep: the customer details are needed, as for a new instance.
+        IssuingException exception =
+            assertThrows(IssuingException.class, () -> this.validator.checkInstance(plan, ACCOUNT));
+        assertEquals("licenseeRequired", exception.getCode());
+        assertEquals(20L, plan.getMaxUserCount());
+    }
+
+    @Test
     void checkInstanceConflicts() throws Exception
     {
         assertInstanceError(instance(OTHER_ACCOUNT, Environment.PROD, PRODUCT_ID), 409, "instanceIdTaken");
@@ -325,6 +422,8 @@ class PolicyValidatorTest
         this.validator.checkInstance(allowed, ACCOUNT);
         assertFalse(allowed.isRenewal());
         assertEquals(INSTANCE_ID, allowed.getInstanceId());
+        // A new instance gets the licensee of the policy.
+        assertEquals("Partner", allowed.getLicensee().getFirstName());
 
         // Licensed by hand before the API.
         when(this.licenseRecordStore.hasRecords(INSTANCE_ID)).thenReturn(true);
@@ -377,6 +476,39 @@ class PolicyValidatorTest
             .licensee(null, null, partner()).support(List.of("gold"), null);
         customizer.accept(builder);
         when(this.configuration.getPolicy(ACCOUNT)).thenReturn(Optional.of(builder.build()));
+    }
+
+    private void setRenewalPolicy(Set<Policy.LicenseeMode> licenseeModes) throws Exception
+    {
+        setPolicy(builder -> builder.userCounts(100L, 20L).support(List.of(GOLD, SILVER), GOLD)
+            .licensee(licenseeModes, null, partner()));
+    }
+
+    private void setCurrentLicense(LicenseRecord current) throws Exception
+    {
+        when(this.licenseRecordStore.getGenerated(INSTANCE_ID)).thenReturn(List.of(current));
+        when(this.configuration.getInstance(INSTANCE_ID))
+            .thenReturn(Optional.of(instance(ACCOUNT, Environment.PROD, PRODUCT_ID)));
+    }
+
+    private IssuingPlan checkRenewal(IssueRequest request) throws Exception
+    {
+        IssuingPlan plan = this.validator.validate(ACCOUNT, request);
+        this.validator.checkInstance(plan, ACCOUNT);
+        assertTrue(plan.isRenewal());
+        return plan;
+    }
+
+    private static LicenseRecord record(String firstName, String lastName, String email, Long maxUserCount,
+        String support)
+    {
+        LicenseRecord licenseRecord = new LicenseRecord();
+        licenseRecord.setFirstName(firstName);
+        licenseRecord.setLastName(lastName);
+        licenseRecord.setEmail(email);
+        licenseRecord.setMaxUserCount(maxUserCount);
+        licenseRecord.setSupport(support);
+        return licenseRecord;
     }
 
     private static Policy.Licensee partner()

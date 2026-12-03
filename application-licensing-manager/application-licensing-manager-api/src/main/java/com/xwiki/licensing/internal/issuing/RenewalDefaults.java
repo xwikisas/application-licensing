@@ -71,33 +71,78 @@ public final class RenewalDefaults
         }
 
         // An unlimited license (-1) gets the default of the policy: the form accepts positive values only.
-        Long maxUserCount = current.getMaxUserCount() != null && current.getMaxUserCount() > 0
-            ? current.getMaxUserCount() : policy.getDefaultUserCount();
-        String support = current.getSupport() != null && policy.getSupportLevels().contains(current.getSupport())
-            ? current.getSupport() : policy.getDefaultSupport();
-
-        Policy.Licensee licensee =
-            new Policy.Licensee(current.getFirstName(), current.getLastName(), current.getEmail());
-        Policy.LicenseeMode mode = getLicenseeMode(licensee, policy);
-        if (!policy.getLicenseeModes().contains(mode)) {
+        Long maxUserCount = inheritMaxUserCount(current, policy);
+        if (maxUserCount == null || maxUserCount <= 0) {
+            maxUserCount = policy.getDefaultUserCount();
+        }
+        String support = inheritSupport(current, policy);
+        Policy.LicenseeMode mode = inheritLicenseeMode(current, policy);
+        if (mode == null) {
             mode = policy.getDefaultLicenseeMode();
         }
-        return new RenewalDefaults(maxUserCount, support, mode, mode == Policy.LicenseeMode.CUSTOMER ? licensee : null);
+        return new RenewalDefaults(maxUserCount, support != null ? support : policy.getDefaultSupport(), mode,
+            mode == Policy.LicenseeMode.CUSTOMER ? getLicensee(current) : null);
     }
 
-    private static Policy.LicenseeMode getLicenseeMode(Policy.Licensee licensee, Policy policy)
+    /**
+     * @param current the record of the current license of an instance
+     * @param policy the policy of the account
+     * @return the user limit of the current license if the policy still allows it (a positive value up to the policy
+     *     maximum, or unlimited when the policy has no maximum), {@code null} otherwise
+     */
+    static Long inheritMaxUserCount(LicenseRecord current, Policy policy)
     {
-        if (StringUtils.isAllBlank(licensee.getFirstName(), licensee.getLastName(), licensee.getEmail())) {
-            return Policy.LicenseeMode.NONE;
+        Long count = current.getMaxUserCount();
+        Long max = policy.getMaxUserCount() != null && policy.getMaxUserCount() >= 0 ? policy.getMaxUserCount() : null;
+        if (count == null || (max == null ? count == 0 || count < IssuingPlan.UNLIMITED : count < 1 || count > max)) {
+            return null;
         }
+        return count;
+    }
+
+    /**
+     * @param current the record of the current license of an instance
+     * @param policy the policy of the account
+     * @return the support level of the current license if the policy still allows it, {@code null} otherwise
+     */
+    static String inheritSupport(LicenseRecord current, Policy policy)
+    {
+        String support = current.getSupport();
+        return support != null && policy.getSupportLevels().contains(support) ? support : null;
+    }
+
+    /**
+     * @param current the record of the current license of an instance
+     * @param policy the policy of the account
+     * @return the licensee mode of the current license ({@code partner} when its licensee is the partner of the
+     *     policy, {@code none} when it has none, {@code customer} otherwise) if the policy still allows it,
+     *     {@code null} otherwise
+     */
+    static Policy.LicenseeMode inheritLicenseeMode(LicenseRecord current, Policy policy)
+    {
+        Policy.Licensee licensee = getLicensee(current);
         Policy.Licensee partner = policy.getLicensee();
-        if (Objects.equals(licensee.getFirstName(), partner.getFirstName())
+        Policy.LicenseeMode mode;
+        if (StringUtils.isAllBlank(licensee.getFirstName(), licensee.getLastName(), licensee.getEmail())) {
+            mode = Policy.LicenseeMode.NONE;
+        } else if (partner != null && Objects.equals(licensee.getFirstName(), partner.getFirstName())
             && Objects.equals(licensee.getLastName(), partner.getLastName())
             && StringUtils.equalsIgnoreCase(licensee.getEmail(), partner.getEmail()))
         {
-            return Policy.LicenseeMode.PARTNER;
+            mode = Policy.LicenseeMode.PARTNER;
+        } else {
+            mode = Policy.LicenseeMode.CUSTOMER;
         }
-        return Policy.LicenseeMode.CUSTOMER;
+        return policy.getLicenseeModes().contains(mode) ? mode : null;
+    }
+
+    /**
+     * @param current the record of a license
+     * @return the licensee of the license
+     */
+    static Policy.Licensee getLicensee(LicenseRecord current)
+    {
+        return new Policy.Licensee(current.getFirstName(), current.getLastName(), current.getEmail());
     }
 
     /**

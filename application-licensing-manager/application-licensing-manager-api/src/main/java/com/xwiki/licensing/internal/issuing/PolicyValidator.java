@@ -20,6 +20,7 @@
 package com.xwiki.licensing.internal.issuing;
 
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -116,7 +117,14 @@ public class PolicyValidator
         plan.setDuration(getDuration(plan.getPolicy(), plan.getEnvironment(), request.getDuration()));
         plan.setSupport(getSupport(plan.getPolicy(), request.getSupport()));
         plan.setMaxUserCount(getMaxUserCount(plan.getPolicy(), request.getMaxUserCount()));
-        plan.setLicensee(LicenseeValidator.getLicensee(plan.getPolicy(), request));
+        // A renewal keeps the values of the current license that the request leaves out (see checkInstance): the
+        // licensee is resolved then, since the policy default may need details that a renewal doesn't have to send.
+        boolean namesInstance = plan.getInstanceId() != null;
+        plan.setInheritMaxUserCount(namesInstance && request.getMaxUserCount() == null);
+        plan.setInheritSupport(namesInstance && request.getSupport() == null);
+        if (!namesInstance || request.getLicenseeMode() != null || request.getLicensee() != null) {
+            plan.setLicensee(LicenseeValidator.getLicensee(plan.getPolicy(), request));
+        }
         plan.setDomain(getText(request.getDomain(), "domain"));
         checkProdExpirationLimit(plan);
         return plan;
@@ -149,6 +157,7 @@ public class PolicyValidator
                 checkNewInstance(plan);
                 plan.setExistingInstance(null);
             }
+            inheritFromCurrentLicense(plan);
         } catch (XWikiException | QueryException e) {
             throw internal(String.format("Failed to read the records of the instance [%s].", instanceId), e);
         }
@@ -171,6 +180,46 @@ public class PolicyValidator
             throw conflict(IssuingErrors.PRODUCT_CONFLICT, String.format("The instance [%s] is licensed for [%s].",
                 instance.getInstanceId(), instance.getProduct()));
         }
+    }
+
+    /**
+     * A renewal keeps the user count, support level and licensee of the current license of the instance when the
+     * request leaves them out, unless the policy doesn't allow them anymore: the policy defaults are used then, as for
+     * a new instance.
+     */
+    private void inheritFromCurrentLicense(IssuingPlan plan) throws IssuingException, XWikiException, QueryException
+    {
+        LicenseRecord current = getCurrentLicense(plan);
+        if (current != null) {
+            Long maxUserCount =
+                plan.isInheritMaxUserCount() ? RenewalDefaults.inheritMaxUserCount(current, plan.getPolicy()) : null;
+            if (maxUserCount != null) {
+                plan.setMaxUserCount(maxUserCount);
+            }
+            String support = plan.isInheritSupport() ? RenewalDefaults.inheritSupport(current, plan.getPolicy()) : null;
+            if (support != null) {
+                plan.setSupport(support);
+            }
+        }
+        if (plan.getLicensee() == null) {
+            plan.setLicensee(getLicensee(plan.getPolicy(), current));
+        }
+    }
+
+    private LicenseRecord getCurrentLicense(IssuingPlan plan) throws XWikiException, QueryException
+    {
+        if (!plan.isRenewal()) {
+            return null;
+        }
+        List<LicenseRecord> records = this.licenseRecordStore.getGenerated(plan.getInstanceId());
+        return records.isEmpty() ? null : records.get(0);
+    }
+
+    private static Policy.Licensee getLicensee(Policy policy, LicenseRecord current) throws IssuingException
+    {
+        Policy.LicenseeMode mode = current != null ? RenewalDefaults.inheritLicenseeMode(current, policy) : null;
+        return mode != null ? LicenseeValidator.getInheritedLicensee(policy, mode, current)
+            : LicenseeValidator.getLicensee(policy, new IssueRequest());
     }
 
     private void checkNewInstance(IssuingPlan plan) throws IssuingException, QueryException

@@ -68,6 +68,25 @@ final class LicenseeValidator
         return new Policy.Licensee(null, null, null);
     }
 
+    /**
+     * @param policy the policy of the account
+     * @param mode the licensee mode of the current license of the instance, allowed by the policy
+     * @param current the record of the current license of the instance
+     * @return the licensee of the renewal: the partner of the policy, the customer of the current license, or none
+     * @throws IssuingException if the mode is {@code partner} and the policy has no partner details
+     */
+    static Policy.Licensee getInheritedLicensee(Policy policy, Policy.LicenseeMode mode, LicenseRecord current)
+        throws IssuingException
+    {
+        if (mode == Policy.LicenseeMode.PARTNER) {
+            return getPartner(policy);
+        }
+        if (mode == Policy.LicenseeMode.CUSTOMER) {
+            return RenewalDefaults.getLicensee(current);
+        }
+        return new Policy.Licensee(null, null, null);
+    }
+
     private static Policy.LicenseeMode getMode(Policy policy, String value) throws IssuingException
     {
         if (value == null) {

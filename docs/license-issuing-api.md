@@ -63,10 +63,10 @@ curl -u "$ACCOUNT:$PASSWORD" -H 'Content-Type: application/json' \
 | `count` | no | The number of new instances, 1 by default, at most the policy's batch size. Not with `instanceId`. |
 | `instanceId` | no | A UUID. For a new instance, only if the policy allows choosing instance ids. For an instance the account already owns, the request is a renewal (below). |
 | `domain` | no | The domain of the deployment. It is recorded for tracking only; the license doesn't depend on it. |
-| `maxUserCount` | no | The number of users, `-1` for unlimited. Defaults to the policy's default, else its maximum. |
+| `maxUserCount` | no | The number of users, `-1` for unlimited. Defaults to the policy's default, else its maximum. A renewal keeps the current one (below). |
 | `duration` | no | One of the durations the policy allows for the environment, as `<number><unit>` with the unit `d`, `w`, `m` or `y` (`1y`, `6m`). Defaults to the first allowed duration. |
-| `support` | no | A support level the policy allows. Defaults to the policy's default. |
-| `licenseeMode` | no | Who the licenses are issued to: `partner` (the details on the policy), `customer` (the `licensee` sent) or `none`. Defaults to the policy's default; the policy lists the allowed modes. |
+| `support` | no | A support level the policy allows. Defaults to the policy's default. A renewal keeps the current one (below). |
+| `licenseeMode` | no | Who the licenses are issued to: `partner` (the details on the policy), `customer` (the `licensee` sent) or `none`. Defaults to the policy's default; the policy lists the allowed modes. A renewal keeps the current licensee (below). |
 | `licensee` | with `customer` | `{"firstName": "...", "lastName": "...", "email": "..."}`. Only with the `customer` mode. |
 
 Unknown fields are refused, so that a typo doesn't go unnoticed.
@@ -119,6 +119,13 @@ Send the `instanceId` of an instance the account owns, with the same product and
 The new licenses count from the end of the current ones (or from now when they have expired), so renewing early loses
 nothing. Some products renew only some of their extensions. The response has the same form as above, and the wiki needs
 the new keys.
+
+A renewal keeps the user count, the support level and the licensee of the current license of the instance when the
+request leaves them out, so the minimal request above doesn't change them. A customer licensee is kept without sending
+its details again. Send a field to change it: `maxUserCount`, `support`, or `licenseeMode` (with `licensee` for a
+customer). When the policy doesn't allow a current value anymore (a user count over the new maximum, a support level or
+licensee mode that was removed), the policy default is used instead, as for a new instance. An unlimited license stays
+unlimited while the policy has no maximum.
 
 Instances licensed by Sales before the API can be renewed through the API once XWiki SAS has imported them into the
 account. Until then they are refused with `409 instanceNotImported`.
@@ -216,4 +223,5 @@ store: the licenses are checked offline.
 
 Account owners can do the same from the store, without a script: the page *License Issuing API* (`License/API/WebHome`)
 shows the policy and the usage, lists the licenses, copies or downloads the keys of an instance, and has a form to issue
-or renew licenses. It uses the same checks and limits as the REST API.
+or renew licenses. It uses the same checks and limits as the REST API, and its renewal form starts with the values of the
+current license.

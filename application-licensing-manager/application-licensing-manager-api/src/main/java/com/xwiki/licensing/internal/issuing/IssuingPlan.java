@@ -56,6 +56,10 @@ public final class IssuingPlan
 
     private InstanceRecord existingInstance;
 
+    private boolean inheritMaxUserCount;
+
+    private boolean inheritSupport;
+
     /**
      * @return the policy of the calling account
      */
@@ -197,6 +201,34 @@ public final class IssuingPlan
     void setExistingInstance(InstanceRecord existingInstance)
     {
         this.existingInstance = existingInstance;
+    }
+
+    /**
+     * @return whether the user count was left out of a request that names an instance, so that a renewal keeps the one
+     *     of the current license
+     */
+    boolean isInheritMaxUserCount()
+    {
+        return this.inheritMaxUserCount;
+    }
+
+    void setInheritMaxUserCount(boolean inheritMaxUserCount)
+    {
+        this.inheritMaxUserCount = inheritMaxUserCount;
+    }
+
+    /**
+     * @return whether the support level was left out of a request that names an instance, so that a renewal keeps the
+     *     one of the current license
+     */
+    boolean isInheritSupport()
+    {
+        return this.inheritSupport;
+    }
+
+    void setInheritSupport(boolean inheritSupport)
+    {
+        this.inheritSupport = inheritSupport;
     }
 
     /**
