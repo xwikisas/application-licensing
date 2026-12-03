@@ -31,10 +31,12 @@ import javax.inject.Singleton;
 import org.slf4j.Logger;
 import org.xwiki.component.annotation.Component;
 import org.xwiki.model.reference.DocumentReference;
+import org.xwiki.query.QueryException;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xpn.xwiki.XWikiContext;
+import com.xpn.xwiki.XWikiException;
 import com.xwiki.licensing.manager.IssuingException;
 import com.xwiki.licensing.manager.LicenseIssuingService;
 import com.xwiki.licensing.manager.rest.model.InstanceLicenses;
@@ -76,6 +78,9 @@ public class OwnerLicenses
     @Inject
     private LicenseViews views;
 
+    @Inject
+    private LicenseRecordStore licenseRecordStore;
+
     /**
      * @return the current user, who is the account
      * @throws IssuingException 401 if the current user is a guest
@@ -116,6 +121,28 @@ public class OwnerLicenses
                 throw notFoundInstance(instanceId);
             }
             return instances.get(0);
+        });
+    }
+
+    /**
+     * @param instanceId an instance id
+     * @return the values the renewal form starts with, taken from the latest license of the instance
+     * @throws IssuingException 404 if the instance doesn't belong to the current user, or if the current user has no
+     *     enabled policy; 500 if the license records can't be read
+     */
+    public RenewalDefaults getRenewalDefaults(String instanceId) throws IssuingException
+    {
+        // Checks that the instance belongs to the current user.
+        getInstance(instanceId);
+        return log(() -> {
+            Policy policy = this.validator.getPolicy(getAccount());
+            try {
+                List<LicenseRecord> records = this.licenseRecordStore.getGenerated(instanceId);
+                return RenewalDefaults.of(records.isEmpty() ? null : records.get(0), policy);
+            } catch (XWikiException | QueryException e) {
+                throw IssuingErrors.internal(
+                    String.format("Failed to read the licenses of the instance [%s].", instanceId), e);
+            }
         });
     }
 

@@ -183,10 +183,16 @@ $services.localization.render('licensing.api.owner.adminLinks')
   #end
 #else
 ## Renewal: the instance, product and environment are fixed.
+## The renewal form starts with the values of the current license of the instance.
 #set ($renewInstance = $NULL)
+#set ($renewDefaults = $NULL)
 #if ("$!request.renew" != '')
   #set ($renewInstance = $issuing.getInstance($request.renew))
-  #if (!$renewInstance)
+  #if ($renewInstance)
+    #set ($renewDefaults = $issuing.getRenewalDefaults($request.renew))
+  #end
+  #if (!$renewDefaults)
+    #set ($renewInstance = $NULL)
     #set ($renewError = $issuing.lastError)
   #end
 #end
@@ -330,7 +336,7 @@ $services.localization.render('licensing.api.owner.adminLinks')
     &lt;dt&gt;&lt;label for="licensingIssueUsers"&gt;#licensingT('license.maxUserCount')&lt;/label&gt;
       &lt;span class="xHint"&gt;#if ($policy.maxUserCount)$escapetool.xml($services.localization.render('licensing.api.owner.issue.users.max', [$policy.maxUserCount]))#else#licensingT('licensing.api.owner.issue.users.hint')#end&lt;/span&gt;&lt;/dt&gt;
     &lt;dd&gt;&lt;input type="number" id="licensingIssueUsers" name="maxUserCount" min="1"#if ($policy.maxUserCount) max="$policy.maxUserCount"#end
-      value="#licensingFieldValue('maxUserCount' "$!policy.defaultUserCount")" /&gt;&lt;/dd&gt;
+      value="#licensingFieldValue('maxUserCount' "#if ($renewDefaults)$!renewDefaults.maxUserCount#else$!policy.defaultUserCount#end")" /&gt;&lt;/dd&gt;
     &lt;dt&gt;&lt;label for="licensingIssueDuration"&gt;#licensingT('licensing.api.owner.issue.duration')&lt;/label&gt;&lt;/dt&gt;
     &lt;dd&gt;
       &lt;select id="licensingIssueDuration" name="duration" required="required"&gt;
@@ -348,14 +354,14 @@ $services.localization.render('licensing.api.owner.adminLinks')
       &lt;dt&gt;&lt;label for="licensingIssueSupport"&gt;#licensingT('licensing.api.owner.issue.support')&lt;/label&gt;&lt;/dt&gt;
       &lt;dd&gt;
         &lt;select id="licensingIssueSupport" name="support"&gt;
-          #set ($support = "#if ($issueError)$!request.support#else$!policy.defaultSupport#end")
+          #set ($support = "#if ($issueError)$!request.support#elseif ($renewDefaults)$!renewDefaults.support#else$!policy.defaultSupport#end")
           #foreach ($value in $policy.supportLevels)
             #licensingOption($value $escapetool.xml($value) $support)
           #end
         &lt;/select&gt;
       &lt;/dd&gt;
     #end
-    #set ($licenseeMode = "#if ($issueError)$!request.licenseeMode#else$!policy.defaultLicenseeMode#end")
+    #set ($licenseeMode = "#if ($issueError)$!request.licenseeMode#elseif ($renewDefaults)$renewDefaults.licenseeMode#else$!policy.defaultLicenseeMode#end")
     &lt;dt&gt;&lt;label for="licensingIssueLicenseeMode"&gt;#licensingT('licensing.api.owner.issue.licensee')&lt;/label&gt;
       &lt;span class="xHint"&gt;#licensingT('licensing.api.owner.issue.licensee.hint')&lt;/span&gt;&lt;/dt&gt;
     &lt;dd&gt;
@@ -370,7 +376,7 @@ $services.localization.render('licensing.api.owner.adminLinks')
       #foreach ($name in ['firstName', 'lastName', 'email'])
         &lt;dt&gt;&lt;label for="licensingIssueLicensee-$name"&gt;#licensingT("licensing.api.owner.issue.licensee.$name")&lt;/label&gt;&lt;/dt&gt;
         #set ($fieldName = "licensee.$name")
-        &lt;dd&gt;&lt;input type="#if ($name == 'email')email#{else}text#end" id="licensingIssueLicensee-$name" name="$fieldName" value="#licensingFieldValue($fieldName '')" /&gt;&lt;/dd&gt;
+        &lt;dd&gt;&lt;input type="#if ($name == 'email')email#{else}text#end" id="licensingIssueLicensee-$name" name="$fieldName" value="#licensingFieldValue($fieldName "$!renewDefaults.customer.get($name)")" /&gt;&lt;/dd&gt;
       #end
     &lt;/div&gt;
   &lt;/dl&gt;

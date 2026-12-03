@@ -44,6 +44,7 @@ import com.xwiki.licensing.internal.issuing.ImportResult;
 import com.xwiki.licensing.internal.issuing.InstanceImporter;
 import com.xwiki.licensing.internal.issuing.IssuingErrors;
 import com.xwiki.licensing.internal.issuing.OwnerLicenses;
+import com.xwiki.licensing.internal.issuing.RenewalDefaults;
 import com.xwiki.licensing.internal.issuing.UsageReport;
 import com.xwiki.licensing.manager.IssuingException;
 import com.xwiki.licensing.manager.rest.model.InstanceLicenses;
@@ -173,6 +174,16 @@ public class IssuingScriptService implements ScriptService
     public InstanceLicenses getInstance(String instanceId)
     {
         return call(() -> this.ownerLicenses.getInstance(instanceId));
+    }
+
+    /**
+     * @param instanceId an instance id
+     * @return the values the renewal form starts with, taken from the latest license of the instance, or {@code null}
+     *     if the instance doesn't belong to the current user (see {@link #getLastError()})
+     */
+    public RenewalDefaults getRenewalDefaults(String instanceId)
+    {
+        return call(() -> this.ownerLicenses.getRenewalDefaults(instanceId));
     }
 
     /**

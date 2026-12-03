@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.mockito.ArgumentCaptor;
 import org.xwiki.model.reference.DocumentReference;
+import org.xwiki.query.QueryException;
 import org.xwiki.test.LogLevel;
 import org.xwiki.test.junit5.LogCaptureExtension;
 import org.xwiki.test.junit5.mockito.ComponentTest;
@@ -89,6 +90,9 @@ class OwnerLicensesTest
 
     @MockComponent
     private LicenseViews views;
+
+    @MockComponent
+    private LicenseRecordStore licenseRecordStore;
 
     @RegisterExtension
     private LogCaptureExtension logCapture = new LogCaptureExtension(LogLevel.WARN);
@@ -149,6 +153,51 @@ class OwnerLicensesTest
             assertThrows(IssuingException.class, () -> this.ownerLicenses.getInstance(INSTANCE_ID));
         assertEquals("No instance [11111111-0000-4000-8000-000000000001] among the instances of the account.",
             error.getMessage());
+    }
+
+    @Test
+    void getRenewalDefaults() throws Exception
+    {
+        when(this.issuingService.list(ACCOUNT, INSTANCE_ID, null, null, false))
+            .thenReturn(response(new InstanceLicenses()));
+        when(this.validator.getPolicy(ACCOUNT)).thenReturn(Policy.builder(ACCOUNT).userCounts(100L, 20L).build());
+        LicenseRecord latest = new LicenseRecord();
+        latest.setMaxUserCount(15L);
+        LicenseRecord older = new LicenseRecord();
+        older.setMaxUserCount(10L);
+        when(this.licenseRecordStore.getGenerated(INSTANCE_ID)).thenReturn(List.of(latest, older));
+
+        assertEquals(15L, this.ownerLicenses.getRenewalDefaults(INSTANCE_ID).getMaxUserCount());
+
+        // Without licenses, the defaults of the policy.
+        when(this.licenseRecordStore.getGenerated(INSTANCE_ID)).thenReturn(List.of());
+        assertEquals(20L, this.ownerLicenses.getRenewalDefaults(INSTANCE_ID).getMaxUserCount());
+    }
+
+    @Test
+    void getRenewalDefaultsOfAnotherInstance() throws Exception
+    {
+        when(this.issuingService.list(ACCOUNT, INSTANCE_ID, null, null, false)).thenReturn(response());
+
+        assertEquals(404, assertThrows(IssuingException.class,
+            () -> this.ownerLicenses.getRenewalDefaults(INSTANCE_ID)).getStatus());
+        verify(this.licenseRecordStore, never()).getGenerated(any());
+    }
+
+    @Test
+    void getRenewalDefaultsFailure() throws Exception
+    {
+        when(this.issuingService.list(ACCOUNT, INSTANCE_ID, null, null, false))
+            .thenReturn(response(new InstanceLicenses()));
+        when(this.validator.getPolicy(ACCOUNT)).thenReturn(Policy.builder(ACCOUNT).build());
+        when(this.licenseRecordStore.getGenerated(INSTANCE_ID)).thenThrow(new QueryException("broken", null, null));
+
+        IssuingException error =
+            assertThrows(IssuingException.class, () -> this.ownerLicenses.getRenewalDefaults(INSTANCE_ID));
+
+        assertEquals(500, error.getStatus());
+        assertEquals("License Issuing API call of [xwiki:XWiki.partner] failed: Failed to read the licenses of the"
+            + " instance [11111111-0000-4000-8000-000000000001].", this.logCapture.getMessage(0));
     }
 
     @Test

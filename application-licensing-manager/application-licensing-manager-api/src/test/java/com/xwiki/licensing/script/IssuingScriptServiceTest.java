@@ -42,6 +42,8 @@ import com.xwiki.licensing.internal.issuing.ApiConfiguration;
 import com.xwiki.licensing.internal.issuing.ImportResult;
 import com.xwiki.licensing.internal.issuing.InstanceImporter;
 import com.xwiki.licensing.internal.issuing.OwnerLicenses;
+import com.xwiki.licensing.internal.issuing.Policy;
+import com.xwiki.licensing.internal.issuing.RenewalDefaults;
 import com.xwiki.licensing.internal.issuing.UsageReport;
 import com.xwiki.licensing.manager.IssuingException;
 import com.xwiki.licensing.manager.rest.model.InstanceLicenses;
@@ -200,10 +202,13 @@ class IssuingScriptServiceTest
         when(this.ownerLicenses.getPolicy()).thenReturn(policy);
         when(this.ownerLicenses.getInstance("id")).thenReturn(instance);
         when(this.ownerLicenses.getLicenseFile("license")).thenReturn(file);
+        RenewalDefaults renewalDefaults = RenewalDefaults.of(null, Policy.builder(null).build());
+        when(this.ownerLicenses.getRenewalDefaults("id")).thenReturn(renewalDefaults);
 
         assertSame(policy, this.scriptService.getPolicy());
         assertSame(instance, this.scriptService.getInstance("id"));
         assertSame(file, this.scriptService.getLicenseFile("license"));
+        assertSame(renewalDefaults, this.scriptService.getRenewalDefaults("id"));
         assertNull(this.scriptService.getLastError());
     }
 
