@@ -1,0 +1,219 @@
+# License Issuing API
+
+The License Issuing API lets an authorized account on the store (store.xwiki.com) issue, renew and list licenses for
+the XWiki SAS paid extensions, without going through Sales. It is meant for deployment pipelines that install XWiki
+automatically: the pipeline asks for the licenses of a new deployment, passes the keys to the wiki, and renews them
+before they expire.
+
+The licenses are the same as the ones Sales issues: same records on the store, same signing keys, same format. Nothing
+changes on the customer wikis.
+
+Available since Licensing Application 1.34 (store side). The API is marked unstable: it may still change in a later
+version.
+
+## Overview
+
+* Base URL: `https://store.xwiki.com/xwiki/rest/licensing`
+* Authentication: the store account, with HTTP basic authentication (or any other XWiki REST authentication the store
+  accepts). Each account has a **policy**, set up by XWiki SAS, that says what it may issue: products, environments,
+  durations, user counts, support levels, licensee and limits. A request outside the policy is refused.
+* Format: JSON in and out. `POST` requests must have `Content-Type: application/json`.
+* Instances: a license is bound to an **instance id**, a UUID that identifies one XWiki deployment (all the nodes of a
+  cluster share it). By default the store generates the instance id. An account may send its own ids only when its
+  policy allows it.
+* Environments: `prod` instances get **paid** licenses, `test` instances get **trial** licenses. The environment of an
+  instance can't change: a staging instance that goes to production is deployed with a new instance id.
+* Products: a product is a set of extensions licensed together (for example a bundle of apps). One request issues one
+  license per extension of the product.
+
+| Method | Path | Does |
+|---|---|---|
+| `POST` | `/licenses` | Issue licenses for new instances, or renew an instance |
+| `GET` | `/licenses` | List the licenses of the account's instances |
+| `GET` | `/licenses/{licenseId}` | Get one license |
+| `GET` | `/policy` | Get the account's policy and current usage |
+
+## Issue licenses: `POST /licenses`
+
+### New instances
+
+```http
+POST /xwiki/rest/licensing/licenses
+Content-Type: application/json
+
+{
+  "product": "pro-apps",
+  "environment": "prod",
+  "domain": "wiki.example.org",
+  "maxUserCount": 500,
+  "duration": "1y"
+}
+```
+
+```bash
+curl -u "$ACCOUNT:$PASSWORD" -H 'Content-Type: application/json' \
+  -d '{"product": "pro-apps", "environment": "prod", "domain": "wiki.example.org"}' \
+  https://store.xwiki.com/xwiki/rest/licensing/licenses
+```
+
+| Field | Required | Description |
+|---|---|---|
+| `product` | yes | A product the policy allows. |
+| `environment` | yes | `prod` or `test`, if the policy allows it. |
+| `count` | no | The number of new instances, 1 by default, at most the policy's batch size. Not with `instanceId`. |
+| `instanceId` | no | A UUID. For a new instance, only if the policy allows choosing instance ids. For an instance the account already owns, the request is a renewal (below). |
+| `domain` | no | The domain of the deployment. It is recorded for tracking only; the license doesn't depend on it. |
+| `maxUserCount` | no | The number of users, `-1` for unlimited. Defaults to the policy's default, else its maximum. |
+| `duration` | no | One of the durations the policy allows for the environment, as `<number><unit>` with the unit `d`, `w`, `m` or `y` (`1y`, `6m`). Defaults to the first allowed duration. |
+| `support` | no | A support level the policy allows. Defaults to the policy's default. |
+| `licenseeMode` | no | Who the licenses are issued to: `partner` (the details on the policy), `customer` (the `licensee` sent) or `none`. Defaults to the policy's default; the policy lists the allowed modes. |
+| `licensee` | with `customer` | `{"firstName": "...", "lastName": "...", "email": "..."}`. Only with the `customer` mode. |
+
+Unknown fields are refused, so that a typo doesn't go unnoticed.
+
+The response is `201 Created`, with one entry per instance:
+
+```json
+{
+  "instances": [
+    {
+      "instanceId": "1b2b3c4d-...",
+      "environment": "prod",
+      "domain": "wiki.example.org",
+      "product": "pro-apps",
+      "expirationDate": "2027-12-03T10:15:30Z",
+      "licenses": [
+        {
+          "licenseId": "8f0e...",
+          "instanceId": "1b2b3c4d-...",
+          "featureId": "com.xwiki.pro:xwiki-pro-ui",
+          "type": "PAID",
+          "issueDate": "2026-12-03T10:15:30Z",
+          "expirationDate": "2027-12-03T10:15:30Z",
+          "maxUserCount": 500,
+          "key": "MIIZ..."
+        }
+      ],
+      "keys": "MIIZ...,MIIa..."
+    }
+  ]
+}
+```
+
+* `key` is the license, Base64 encoded on one line. It is what an administrator pastes in the Licenses administration
+  of the wiki, or what the deployment passes to the wiki.
+* `keys` joins the current keys of the instance with commas, one per extension of the product, ready to be passed to
+  the deployment in one value.
+* Dates are ISO-8601, in UTC.
+
+The request is all or nothing: when one license of a batch can't be issued, none is.
+
+### Renew an instance
+
+Send the `instanceId` of an instance the account owns, with the same product and environment:
+
+```json
+{"product": "pro-apps", "environment": "prod", "instanceId": "1b2b3c4d-...", "duration": "1y"}
+```
+
+The new licenses count from the end of the current ones (or from now when they have expired), so renewing early loses
+nothing. Some products renew only some of their extensions. The response has the same form as above, and the wiki needs
+the new keys.
+
+Instances licensed by Sales before the API can be renewed through the API once XWiki SAS has imported them into the
+account. Until then they are refused with `409 instanceNotImported`.
+
+## List licenses: `GET /licenses`
+
+```bash
+curl -u "$ACCOUNT:$PASSWORD" \
+  'https://store.xwiki.com/xwiki/rest/licensing/licenses?environment=prod&activeOnly=true'
+```
+
+| Parameter | Description |
+|---|---|
+| `instanceId` | Only this instance. |
+| `environment` | Only the instances of this environment (`prod` or `test`). |
+| `product` | Only the instances of this product. |
+| `activeOnly` | `true` to leave out the expired licenses. `false` by default. |
+
+The response is `200`, with the same form as the issue response: all the licenses of each instance, and in `keys` the
+latest key of each extension. Use it to fetch the keys again, for example after a renewal done from the store page.
+
+## Get one license: `GET /licenses/{licenseId}`
+
+Returns one license (the `licenses` entry above, with its `key`), or `404` when the account doesn't own it.
+
+## Policy and usage: `GET /policy`
+
+Returns what the account may issue, and its current usage against its limits:
+
+```json
+{
+  "products": ["pro-apps"],
+  "environments": ["prod", "test"],
+  "prodDurations": ["1y"],
+  "testDurations": ["6m"],
+  "maxUserCount": 1000,
+  "defaultUserCount": 100,
+  "mayChooseInstanceId": false,
+  "maxBatchSize": 10,
+  "licenseeModes": ["partner"],
+  "defaultLicenseeMode": "partner",
+  "supportLevels": ["silver"],
+  "defaultSupport": "silver",
+  "maxIssuancesPerDay": 25,
+  "maxActiveProdInstances": 50,
+  "quotaMode": "alert",
+  "usage": {
+    "issuancesLast24Hours": 3,
+    "activeProdInstances": 12,
+    "activeTestInstances": 4,
+    "totalUsers": 6400
+  }
+}
+```
+
+A limit that is not set is `null` (no limit); the example leaves those out. An active instance has at least one license that hasn't expired. `totalUsers` sums the user limits of the active production instances only (an unlimited instance counts as the policy's `maxUserCount`, else as the whole `maxTotalUsers`). With
+`quotaMode` set to `alert`, XWiki SAS is notified when a volume limit is reached; with `reject`, the requests that would
+go over a volume limit are refused.
+
+## Errors
+
+Errors have a JSON body with a stable `code` and a human readable `message`:
+
+```json
+{"code": "durationNotAllowed", "message": "The policy doesn't allow the duration [2y] for [prod] licenses."}
+```
+
+| Status | Code | Meaning |
+|---|---|---|
+| 400 | `invalidRequest` | The body is not valid JSON, has an unknown field, or a value is invalid (instance id not a UUID, `count` with `instanceId`, user count 0...). |
+| 400 | `unknownProduct` | The product doesn't exist. |
+| 400 | `licenseeRequired` | The `customer` mode needs the licensee first name, last name and email. |
+| 401 | `unauthenticated` | No or wrong credentials. |
+| 403 | `noPolicy` | The account has no policy. |
+| 403 | `policyDisabled` | The policy is disabled. |
+| 403 | `productNotAllowed`, `environmentNotAllowed`, `durationNotAllowed`, `supportNotAllowed`, `licenseeNotAllowed` | The value is not allowed by the policy. |
+| 403 | `instanceIdNotAllowed` | The account may not choose the id of a new instance. |
+| 403 | `limitExceeded` | A per-request limit: batch size, user count, production expiration limit, or more licenses than the daily limit in one request. |
+| 403 | `quotaExceeded` | A volume limit, with `quotaMode` set to `reject`. |
+| 404 | `notFound` | The license doesn't belong to the account. |
+| 409 | `instanceIdTaken` | The instance belongs to another account. |
+| 409 | `environmentConflict` | The instance exists with another environment. |
+| 409 | `productConflict` | The instance exists with another product. |
+| 409 | `instanceNotImported` | The instance was licensed before the API and has to be imported by XWiki SAS first. |
+| 429 | `rateLimited` | The daily limit is reached. The `Retry-After` header gives the time from which the request fits again, as an HTTP date (for example `Fri, 04 Dec 2026 09:27:20 GMT`). |
+| 500 | `internalError` | A store error. Nothing was issued; retry later or contact XWiki SAS. |
+
+## Using the keys
+
+Each key is a regular license. An administrator can paste it in *Administration > Licenses* of the wiki. A deployment
+can also pass the keys to the wiki at startup, if the distribution supports it. Customer wikis don't need to reach the
+store: the licenses are checked offline.
+
+## The store page
+
+Account owners can do the same from the store, without a script: the page *License Issuing API* (`License/API/WebHome`)
+shows the policy and the usage, lists the licenses, copies or downloads the keys of an instance, and has a form to issue
+or renew licenses. It uses the same checks and limits as the REST API.

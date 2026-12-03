@@ -19,8 +19,11 @@
  */
 package com.xwiki.licensing.test.ui;
 
+import org.junit.jupiter.api.ClassOrderer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Order;
+import org.junit.jupiter.api.TestClassOrder;
 import org.xwiki.test.docker.junit5.UITest;
 
 /**
@@ -63,11 +66,21 @@ import org.xwiki.test.docker.junit5.UITest;
         "org.xwiki.platform:xwiki-platform-jodatime:15.10"
     } , resolveExtraJARs = true
 )
+// LicensingIT expects the licensed example extension to have no license at first, and LicenseIssuingIT licenses it.
+@TestClassOrder(ClassOrderer.OrderAnnotation.class)
 class AllIT
 {
     @Nested
+    @Order(1)
     @DisplayName("Overall Licensing UI")
     class NestedLicensingIT extends LicensingIT
+    {
+    }
+
+    @Nested
+    @Order(2)
+    @DisplayName("License Issuing API")
+    class NestedLicenseIssuingIT extends LicenseIssuingIT
     {
     }
 }

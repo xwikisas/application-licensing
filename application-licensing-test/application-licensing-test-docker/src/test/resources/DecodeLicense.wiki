@@ -1,0 +1,28 @@
+{{groovy}}
+import com.xwiki.licensing.License
+import com.xwiki.licensing.SignedLicense
+import groovy.json.JsonOutput
+
+// Decodes the license posted in the "license" parameter (Base64, as issued) and writes it as JSON, so that the
+// functional tests can check the licenses issued by the License Issuing API.
+if (request.method == 'POST') {
+  def encoder = services.component.getInstance(org.xwiki.crypto.BinaryStringEncoder.class, 'Base64')
+  def converterManager = services.component.getInstance(org.xwiki.properties.ConverterManager.class)
+  def license = converterManager.convert(License.class, encoder.decode(request.license))
+  def signed = license instanceof SignedLicense
+  def result = [
+    'signed': signed,
+    'id': license.id.toString(),
+    'type': license.type.name(),
+    'instanceIds': license.instanceIds.collect { it.toString() }.sort(),
+    'featureIds': license.featureIds.collect { it.id }.sort(),
+    'expirationDate': license.expirationDate,
+    'maxUserCount': license.maxUserCount,
+    'licensee': license.licensee.findAll { it.key != 'issueDate' },
+    'certificates': signed ? license.certificates.collect { it.subject.name }.sort() : []
+  ]
+  response.setContentType('application/json')
+  response.writer.print(JsonOutput.toJson(result))
+  xcontext.setFinished(true)
+}
+{{/groovy}}
