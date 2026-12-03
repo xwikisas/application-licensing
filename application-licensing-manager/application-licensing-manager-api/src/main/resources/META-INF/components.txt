@@ -22,3 +22,10 @@ com.xwiki.licensing.internal.rest.DefaultPolicyResource
 com.xwiki.licensing.internal.issuing.InstanceImporter
 com.xwiki.licensing.internal.issuing.UsageReport
 com.xwiki.licensing.script.IssuingScriptService
+com.xwiki.licensing.internal.issuing.OwnerLicenses
+com.xwiki.licensing.internal.issuing.livedata.OwnerLicenseRows
+com.xwiki.licensing.internal.issuing.livedata.OwnerLicensesLiveDataConfigurationResolver
+com.xwiki.licensing.internal.issuing.livedata.OwnerLicensesLiveDataEntryStore
+com.xwiki.licensing.internal.issuing.livedata.OwnerLicensesLiveDataProperties
+com.xwiki.licensing.internal.issuing.livedata.OwnerLicensesLiveDataPropertyDescriptorStore
+com.xwiki.licensing.internal.issuing.livedata.OwnerLicensesLiveDataSource
