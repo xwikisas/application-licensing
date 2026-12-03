@@ -23,7 +23,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 
 import javax.inject.Provider;
 
@@ -94,6 +96,12 @@ class OwnerLicensesTest
     @MockComponent
     private LicenseRecordStore licenseRecordStore;
 
+    @MockComponent
+    private ApiConfiguration configuration;
+
+    private final InstanceRecord instance =
+        new InstanceRecord(INSTANCE_ID, ACCOUNT, Environment.PROD, null, "bundle", InstanceRecord.Origin.API, null);
+
     @RegisterExtension
     private LogCaptureExtension logCapture = new LogCaptureExtension(LogLevel.WARN);
 
@@ -156,21 +164,36 @@ class OwnerLicensesTest
     }
 
     @Test
+    void getInstanceInAnyCase() throws Exception
+    {
+        InstanceLicenses instanceLicenses = new InstanceLicenses();
+        when(this.issuingService.list(ACCOUNT, INSTANCE_ID, null, null, false))
+            .thenReturn(response(instanceLicenses));
+
+        assertSame(instanceLicenses, this.ownerLicenses.getInstance(INSTANCE_ID.toUpperCase(Locale.ROOT)));
+    }
+
+    @Test
     void getRenewalDefaults() throws Exception
     {
         when(this.issuingService.list(ACCOUNT, INSTANCE_ID, null, null, false))
             .thenReturn(response(new InstanceLicenses()));
+        when(this.configuration.getInstance(INSTANCE_ID)).thenReturn(Optional.of(this.instance));
         when(this.validator.getPolicy(ACCOUNT)).thenReturn(Policy.builder(ACCOUNT).userCounts(100L, 20L).build());
         LicenseRecord latest = new LicenseRecord();
         latest.setMaxUserCount(15L);
         LicenseRecord older = new LicenseRecord();
         older.setMaxUserCount(10L);
-        when(this.licenseRecordStore.getGenerated(INSTANCE_ID)).thenReturn(List.of(latest, older));
+        when(this.licenseRecordStore.getGenerated(this.instance)).thenReturn(List.of(latest, older));
 
         assertEquals(15L, this.ownerLicenses.getRenewalDefaults(INSTANCE_ID).getMaxUserCount());
 
         // Without licenses, the defaults of the policy.
-        when(this.licenseRecordStore.getGenerated(INSTANCE_ID)).thenReturn(List.of());
+        when(this.licenseRecordStore.getGenerated(this.instance)).thenReturn(List.of());
+        assertEquals(20L, this.ownerLicenses.getRenewalDefaults(INSTANCE_ID).getMaxUserCount());
+
+        // The instance record was deleted since the ownership check.
+        when(this.configuration.getInstance(INSTANCE_ID)).thenReturn(Optional.empty());
         assertEquals(20L, this.ownerLicenses.getRenewalDefaults(INSTANCE_ID).getMaxUserCount());
     }
 
@@ -181,7 +204,7 @@ class OwnerLicensesTest
 
         assertEquals(404, assertThrows(IssuingException.class,
             () -> this.ownerLicenses.getRenewalDefaults(INSTANCE_ID)).getStatus());
-        verify(this.licenseRecordStore, never()).getGenerated(any());
+        verify(this.licenseRecordStore, never()).getGenerated(any(InstanceRecord.class));
     }
 
     @Test
@@ -190,7 +213,8 @@ class OwnerLicensesTest
         when(this.issuingService.list(ACCOUNT, INSTANCE_ID, null, null, false))
             .thenReturn(response(new InstanceLicenses()));
         when(this.validator.getPolicy(ACCOUNT)).thenReturn(Policy.builder(ACCOUNT).build());
-        when(this.licenseRecordStore.getGenerated(INSTANCE_ID)).thenThrow(new QueryException("broken", null, null));
+        when(this.configuration.getInstance(INSTANCE_ID)).thenReturn(Optional.of(this.instance));
+        when(this.licenseRecordStore.getGenerated(this.instance)).thenThrow(new QueryException("broken", null, null));
 
         IssuingException error =
             assertThrows(IssuingException.class, () -> this.ownerLicenses.getRenewalDefaults(INSTANCE_ID));

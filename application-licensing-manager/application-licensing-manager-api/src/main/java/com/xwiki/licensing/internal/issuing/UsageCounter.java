@@ -53,13 +53,15 @@ public class UsageCounter
     private static final long SECOND = TimeUnit.SECONDS.toMillis(1);
 
     /**
-     * The generated licenses of the account's instances issued since a date, oldest first.
+     * The licenses that the API issued for the account's instances since a date, oldest first. The licenses issued by
+     * Sales or the store (e.g. the trials that the store issues to whoever knows an instance id) don't count.
      */
     private static final String ISSUE_DATES_QUERY = "select license.issueDate from Document doc, "
         + "doc.object(License.Code.LicenseDetailsClass) license, Document instanceDoc, "
         + "instanceDoc.object(License.Code.API.InstanceClass) instance "
         + "where license.instanceId = instance.instanceId and instance.account in (:accounts) "
-        + "and license.hasLicense = 1 and license.issueDate > :since order by license.issueDate";
+        + "and license.hasLicense = 1 and license.origin = '" + LicenseRecordStore.ORIGIN_API + "' "
+        + "and license.issueDate > :since order by license.issueDate";
 
     @Inject
     private QueryManager queryManager;

@@ -203,7 +203,7 @@ public class InstanceImporter
     private static ImportEntry parseLine(int number, String line)
     {
         String[] values = SEPARATOR.split(line, -1);
-        String instanceId = values[0].trim();
+        String instanceId = PolicyValidator.normalizeId(values[0].trim());
         String environment = values.length > 1 ? values[1].trim().toLowerCase(Locale.ROOT) : null;
         String domain = values.length > 2 ? StringUtils.trimToNull(values[2]) : null;
         ImportEntry entry = new ImportEntry(number, instanceId, environment, domain);
@@ -233,7 +233,7 @@ public class InstanceImporter
         Set<String> seen)
     {
         String instanceId = entry.getInstanceId();
-        if (!seen.add(instanceId.toLowerCase(Locale.ROOT))) {
+        if (!seen.add(instanceId)) {
             entry.setStatus(MISMATCH, ImportEntry.DUPLICATE, "The instance is listed on an earlier line.");
             return List.of();
         }
@@ -248,7 +248,7 @@ public class InstanceImporter
                 }
                 return List.of();
             }
-            List<LicenseRecord> licenses = this.licenseRecordStore.getGenerated(instanceId);
+            List<LicenseRecord> licenses = this.licenseRecordStore.getAllGenerated(instanceId);
             checkLicenses(entry, product, licenses);
             return licenses;
         } catch (XWikiException | QueryException e) {

@@ -72,6 +72,19 @@ public class PolicyValidator
     private LicenseRecordStore licenseRecordStore;
 
     /**
+     * The records are looked up by the exact instance and license ids (page names, case sensitive queries), while the
+     * signed licenses hold them in lower case ({@code UUID#toString()}), as the instances send them. So every id sent
+     * by a client is lower cased before any lookup.
+     *
+     * @param id an instance or license id sent by a client
+     * @return the id in lower case, or {@code null} if it's {@code null}
+     */
+    public static String normalizeId(String id)
+    {
+        return id != null ? id.toLowerCase(Locale.ROOT) : null;
+    }
+
+    /**
      * @param account the calling account
      * @return the enabled policy of the account
      * @throws IssuingException if the account has no policy (403 {@code noPolicy}) or if it's disabled (403
@@ -136,10 +149,11 @@ public class PolicyValidator
      *
      * @param plan the validated request
      * @param account the calling account
-     * @throws IssuingException if the instance belongs to another account (409 {@code instanceIdTaken}), is used for
-     *     the other environment (409 {@code environmentConflict}) or another product (409 {@code productConflict}),
-     *     if the account may not choose a new instance id (403 {@code instanceIdNotAllowed}), or if the instance was
-     *     licensed before the API and isn't imported (409 {@code instanceNotImported})
+     * @throws IssuingException if the instance belongs to another account (409 {@code instanceIdTaken}, or 403
+     *     {@code instanceIdNotAllowed}, as for an unknown instance, if the account may not choose instance ids), is
+     *     used for the other environment (409 {@code environmentConflict}) or another product (409
+     *     {@code productConflict}), if the account may not choose a new instance id (403 {@code instanceIdNotAllowed}),
+     *     or if the instance was licensed before the API and isn't imported (409 {@code instanceNotImported})
      */
     public void checkInstance(IssuingPlan plan, DocumentReference account) throws IssuingException
     {
@@ -167,6 +181,11 @@ public class PolicyValidator
         throws IssuingException
     {
         if (!account.equals(instance.getAccount())) {
+            // An account that can't choose instance ids gets the same answer as for an unknown instance, so that it
+            // learns nothing about the instances of the other accounts.
+            if (!plan.getPolicy().mayChooseInstanceId()) {
+                throw instanceIdNotAllowed(plan);
+            }
             throw conflict(IssuingErrors.INSTANCE_ID_TAKEN,
                 String.format("The instance [%s] is used by another account.", instance.getInstanceId()));
         }
@@ -211,7 +230,7 @@ public class PolicyValidator
         if (!plan.isRenewal()) {
             return null;
         }
-        List<LicenseRecord> records = this.licenseRecordStore.getGenerated(plan.getInstanceId());
+        List<LicenseRecord> records = this.licenseRecordStore.getGenerated(plan.getExistingInstance());
         return records.isEmpty() ? null : records.get(0);
     }
 
@@ -226,14 +245,19 @@ public class PolicyValidator
     {
         // Checked first, so that an account that can't choose instance ids learns nothing about other instances.
         if (!plan.getPolicy().mayChooseInstanceId()) {
-            throw forbidden(IssuingErrors.INSTANCE_ID_NOT_ALLOWED, String.format(
-                "The instance [%s] is unknown, and the policy doesn't allow choosing the id of a new instance.",
-                plan.getInstanceId()));
+            throw instanceIdNotAllowed(plan);
         }
         if (this.licenseRecordStore.hasRecords(plan.getInstanceId())) {
             throw conflict(IssuingErrors.INSTANCE_NOT_IMPORTED, String.format(
                 "The instance [%s] was licensed before the API and must be imported first.", plan.getInstanceId()));
         }
+    }
+
+    private static IssuingException instanceIdNotAllowed(IssuingPlan plan)
+    {
+        return forbidden(IssuingErrors.INSTANCE_ID_NOT_ALLOWED, String.format(
+            "The instance [%s] is unknown, and the policy doesn't allow choosing the id of a new instance.",
+            plan.getInstanceId()));
     }
 
     private Product getProduct(Policy policy, String productId) throws IssuingException
@@ -280,7 +304,7 @@ public class PolicyValidator
                 throw badRequest(INVALID_REQUEST,
                     String.format("Invalid instance id [%s]: it must be a UUID.", instanceId));
             }
-            plan.setInstanceId(instanceId);
+            plan.setInstanceId(normalizeId(instanceId));
             plan.setCount(1);
         } else if (count == null) {
             plan.setCount(1);

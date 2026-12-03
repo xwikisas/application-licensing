@@ -56,7 +56,9 @@ import com.xwiki.licensing.manager.rest.model.PolicyView;
  * {@code $services.licensing.manager.issuing}. The import and the usage report need admin rights on the main wiki.
  * The account owner methods ({@link #getPolicy()}, {@link #getInstance(String)}, {@link #getLicenseFile(String)},
  * {@link #issue(Map, String)}) act for the current user, within the current user's policy, as the REST API does.
- * Errors are not thrown: the methods return {@code null} and the error is available from {@link #getLastError()}.
+ * All the methods need the calling script to be written by a user with programming rights (the {@code License.API.*}
+ * pages are). Errors are not thrown: the methods return {@code null} and the error is available from
+ * {@link #getLastError()}.
  * Some results are internal classes, meant for the {@code License.API.*} pages only.
  *
  * @version $Id$
@@ -241,9 +243,23 @@ public class IssuingScriptService implements ScriptService
     private void checkAdmin() throws IssuingException
     {
         this.execution.getContext().removeProperty(ERROR_KEY);
+        checkScriptAuthor();
         if (!this.authorization.hasAccess(Right.ADMIN, this.configuration.getMainWiki())) {
             throw IssuingErrors.forbidden("notAllowed",
                 "Only administrators of the main wiki can import instances and see the usage report.");
+        }
+    }
+
+    /**
+     * The methods act for the current user (and the import and the report need the current user to be an admin), so
+     * the script calling them must be trusted too: otherwise any script would act for whoever views its page, with the
+     * viewer's form token. The current user's checks don't replace this one.
+     */
+    private void checkScriptAuthor() throws IssuingException
+    {
+        if (!this.authorization.hasAccess(Right.PROGRAM)) {
+            throw IssuingErrors.forbidden("scriptNotAllowed",
+                "Only scripts written by a user with programming rights can call the License Issuing API.");
         }
     }
 
@@ -251,6 +267,7 @@ public class IssuingScriptService implements ScriptService
     {
         this.execution.getContext().removeProperty(ERROR_KEY);
         try {
+            checkScriptAuthor();
             return call.call();
         } catch (IssuingException e) {
             setError(e);

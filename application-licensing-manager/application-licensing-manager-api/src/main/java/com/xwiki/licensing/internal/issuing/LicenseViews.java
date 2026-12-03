@@ -103,12 +103,13 @@ public class LicenseViews
                 IssuingErrors.INVALID_REQUEST, "The environment must be [prod] or [test]."));
         }
         Date now = new Date();
+        String wantedInstanceId = PolicyValidator.normalizeId(instanceId);
         List<InstanceLicenses> result = new ArrayList<>();
         try {
             for (InstanceRecord instance : this.instanceRecordStore.getInstances(account, filter, product)) {
-                if (instanceId == null || instanceId.equals(instance.getInstanceId())) {
+                if (wantedInstanceId == null || wantedInstanceId.equals(instance.getInstanceId())) {
                     List<LicenseKey> licenses = new ArrayList<>();
-                    for (LicenseRecord licenseRecord : this.licenseRecordStore.getGenerated(instance.getInstanceId())) {
+                    for (LicenseRecord licenseRecord : this.licenseRecordStore.getGenerated(instance)) {
                         if (!activeOnly || licenseRecord.getExpirationDate().after(now)) {
                             licenses.add(toLicenseKey(licenseRecord, withKeys ? getKey(licenseRecord) : null));
                         }
@@ -124,16 +125,17 @@ public class LicenseViews
 
     /**
      * @param account the calling account
-     * @param licenseId a license id
+     * @param requestedLicenseId a license id, in any case
      * @return the license, if it belongs to one of the account's instances
      * @throws IssuingException 404 if the license doesn't exist or doesn't belong to one of the account's instances
      */
-    public LicenseKey get(DocumentReference account, String licenseId) throws IssuingException
+    public LicenseKey get(DocumentReference account, String requestedLicenseId) throws IssuingException
     {
-        String notFound = String.format("No license [%s] among the licenses of the account.", licenseId);
-        if (!PolicyValidator.UUID.matcher(licenseId).matches()) {
+        String notFound = String.format("No license [%s] among the licenses of the account.", requestedLicenseId);
+        if (requestedLicenseId == null || !PolicyValidator.UUID.matcher(requestedLicenseId).matches()) {
             throw IssuingErrors.notFound(notFound);
         }
+        String licenseId = PolicyValidator.normalizeId(requestedLicenseId);
         try {
             Optional<LicenseRecord> licenseRecord = this.licenseRecordStore.get(licenseId);
             if (licenseRecord.isEmpty() || !licenseRecord.get().hasLicense()) {

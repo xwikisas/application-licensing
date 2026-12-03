@@ -64,6 +64,8 @@ public class LicenseRecord
 
     private boolean sendEmails;
 
+    private String origin;
+
     /**
      * @return the license id, which is also the name of the record page
      */
@@ -302,5 +304,22 @@ public class LicenseRecord
     public void setSendEmails(boolean sendEmails)
     {
         this.sendEmails = sendEmails;
+    }
+
+    /**
+     * @return what created the record: {@link LicenseRecordStore#ORIGIN_API} for the License Issuing API, empty for
+     *     the store pages and Sales
+     */
+    public String getOrigin()
+    {
+        return this.origin;
+    }
+
+    /**
+     * @param origin what created the record
+     */
+    public void setOrigin(String origin)
+    {
+        this.origin = origin;
     }
 }

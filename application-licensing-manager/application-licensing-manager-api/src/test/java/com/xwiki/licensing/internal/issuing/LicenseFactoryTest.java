@@ -128,6 +128,7 @@ class LicenseFactoryTest
         assertEquals(Date.from(ISSUE.plusYears(1).toInstant()), licenseRecord.getExpirationDate());
         assertTrue(licenseRecord.hasLicense());
         assertTrue(licenseRecord.isSendEmails());
+        assertEquals(LicenseRecordStore.ORIGIN_API, licenseRecord.getOrigin());
     }
 
     @Test
@@ -164,7 +165,7 @@ class LicenseFactoryTest
     {
         IssuingPlan plan = renewal();
         ZonedDateTime current = ISSUE.plusMonths(2);
-        when(this.licenseRecordStore.getLatest(INSTANCE_ID, FEATURE_ID))
+        when(this.licenseRecordStore.getLatest(any(InstanceRecord.class), eq(FEATURE_ID)))
             .thenReturn(Optional.of(record(Date.from(current.toInstant()))));
 
         LicenseRecord licenseRecord = this.factory.create(plan, INSTANCE_ID, FEATURE_ID, ISSUE_DATE).getRecord();
@@ -178,16 +179,16 @@ class LicenseFactoryTest
         IssuingPlan plan = renewal();
         Date expectedExpiration = Date.from(ISSUE.plusYears(1).toInstant());
 
-        when(this.licenseRecordStore.getLatest(INSTANCE_ID, FEATURE_ID))
+        when(this.licenseRecordStore.getLatest(any(InstanceRecord.class), eq(FEATURE_ID)))
             .thenReturn(Optional.of(record(Date.from(ISSUE.minusDays(1).toInstant()))));
         assertEquals(expectedExpiration,
             this.factory.create(plan, INSTANCE_ID, FEATURE_ID, ISSUE_DATE).getRecord().getExpirationDate());
 
-        when(this.licenseRecordStore.getLatest(INSTANCE_ID, FEATURE_ID)).thenReturn(Optional.of(record(null)));
+        when(this.licenseRecordStore.getLatest(any(InstanceRecord.class), eq(FEATURE_ID))).thenReturn(Optional.of(record(null)));
         assertEquals(expectedExpiration,
             this.factory.create(plan, INSTANCE_ID, FEATURE_ID, ISSUE_DATE).getRecord().getExpirationDate());
 
-        when(this.licenseRecordStore.getLatest(INSTANCE_ID, FEATURE_ID)).thenReturn(Optional.empty());
+        when(this.licenseRecordStore.getLatest(any(InstanceRecord.class), eq(FEATURE_ID))).thenReturn(Optional.empty());
         assertEquals(expectedExpiration,
             this.factory.create(plan, INSTANCE_ID, FEATURE_ID, ISSUE_DATE).getRecord().getExpirationDate());
     }
@@ -207,7 +208,7 @@ class LicenseFactoryTest
         assertInternalError(() -> this.factory.create(plan, INSTANCE_ID, FEATURE_ID, ISSUE_DATE));
 
         IssuingPlan renewal = renewal();
-        when(this.licenseRecordStore.getLatest(INSTANCE_ID, FEATURE_ID))
+        when(this.licenseRecordStore.getLatest(any(InstanceRecord.class), eq(FEATURE_ID)))
             .thenThrow(new QueryException("failed", null, null));
         assertInternalError(() -> this.factory.create(renewal, INSTANCE_ID, FEATURE_ID, ISSUE_DATE));
     }

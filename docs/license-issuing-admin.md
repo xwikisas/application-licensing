@@ -63,7 +63,7 @@ Create a page `License.Code.API.Products.<productId>`; the page name is the prod
 | Licensee modes / Default licensee mode | partner | Who the licenses are issued to: `partner` (the licensee fields below), `customer` (details sent in the request) or `none`. |
 | Licensee first name, last name, email | | The licensee in `partner` mode. |
 | Support levels / Default support level | none | The support levels the account may request, and the default. |
-| Maximum licenses issued per day | 25 | Rate limit over a rolling 24 hours. Over it, requests get `429` and the alert recipients get an email. |
+| Maximum licenses issued per day | 25 | Rate limit over a rolling 24 hours, counting the licenses that the API issued. Over it, requests get `429` and the alert recipients get an email. |
 | Maximum active production / test instances, Maximum total users | none | Volume limits. An instance is active while one of its licenses hasn't expired. The total users sum the user limits of the active production instances. |
 | Quota mode | alert | `alert`: email the alert recipients at 80% and 100% of a volume limit. `reject`: also refuse what would go over it (`403 quotaExceeded`). |
 | Send expiration reminders | no | Whether the licensee gets the store's expiration reminder emails for these licenses (the `sendEmails` flag of the license records). |
@@ -115,4 +115,9 @@ Imported instances are counted in the usage like the others, and the account can
 * A test instance gets trial licenses. Its environment can't change to `prod`, because a newer trial license would replace
   the paid one on the wiki; a staging instance that goes to production gets a new instance id.
 * Licenses issued through the API appear in `License.Data` like the others, so the existing Sales tools (download,
-  *Copy and Extend*) work on them too.
+  *Copy and Extend*) work on them too. Their `origin` field is `api`.
+* For an account's instance, the API only takes into account its own licenses: the ones it issued, the paid and free
+  licenses, and the licenses issued before the instance was imported. The trial licenses that the store issues to any
+  wiki that asks for the instance id are left out of renewals, keys, usage and limits.
+* The `licensing.manager.issuing` script service only answers scripts written by a user with programming rights, as the
+  `License.API.*` pages are. Keep those pages saved by such a user.

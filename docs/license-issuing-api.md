@@ -61,7 +61,7 @@ curl -u "$ACCOUNT:$PASSWORD" -H 'Content-Type: application/json' \
 | `product` | yes | A product the policy allows. |
 | `environment` | yes | `prod` or `test`, if the policy allows it. |
 | `count` | no | The number of new instances, 1 by default, at most the policy's batch size. Not with `instanceId`. |
-| `instanceId` | no | A UUID. For a new instance, only if the policy allows choosing instance ids. For an instance the account already owns, the request is a renewal (below). |
+| `instanceId` | no | A UUID, in any case (instance ids are stored in lower case, as XWiki writes them). For a new instance, only if the policy allows choosing instance ids. For an instance the account already owns, the request is a renewal (below). |
 | `domain` | no | The domain of the deployment. It is recorded for tracking only; the license doesn't depend on it. |
 | `maxUserCount` | no | The number of users, `-1` for unlimited. Defaults to the policy's default, else its maximum. A renewal keeps the current one (below). |
 | `duration` | no | One of the durations the policy allows for the environment, as `<number><unit>` with the unit `d`, `w`, `m` or `y` (`1y`, `6m`). Defaults to the first allowed duration. |
@@ -126,6 +126,11 @@ its details again. Send a field to change it: `maxUserCount`, `support`, or `lic
 customer). When the policy doesn't allow a current value anymore (a user count over the new maximum, a support level or
 licensee mode that was removed), the policy default is used instead, as for a new instance. An unlimited license stays
 unlimited while the policy has no maximum.
+
+The current license of an instance is the latest one among its own licenses: the ones the API issued, the paid and
+free licenses that Sales issued, and, for an imported instance, the licenses issued before the import. Trial licenses
+that the store issued for the instance id in another way (for example the automatic trial of the customer wiki) are not
+taken into account: they don't change the renewal, the keys, the usage or the daily limit.
 
 Instances licensed by Sales before the API can be renewed through the API once XWiki SAS has imported them into the
 account. Until then they are refused with `409 instanceNotImported`.
@@ -202,11 +207,11 @@ Errors have a JSON body with a stable `code` and a human readable `message`:
 | 403 | `noPolicy` | The account has no policy. |
 | 403 | `policyDisabled` | The policy is disabled. |
 | 403 | `productNotAllowed`, `environmentNotAllowed`, `durationNotAllowed`, `supportNotAllowed`, `licenseeNotAllowed` | The value is not allowed by the policy. |
-| 403 | `instanceIdNotAllowed` | The account may not choose the id of a new instance. |
+| 403 | `instanceIdNotAllowed` | The account may not choose the id of a new instance. Also returned for an instance of another account, to an account that may not choose instance ids. |
 | 403 | `limitExceeded` | A per-request limit: batch size, user count, production expiration limit, or more licenses than the daily limit in one request. |
 | 403 | `quotaExceeded` | A volume limit, with `quotaMode` set to `reject`. |
 | 404 | `notFound` | The license doesn't belong to the account. |
-| 409 | `instanceIdTaken` | The instance belongs to another account. |
+| 409 | `instanceIdTaken` | The instance belongs to another account (only returned to an account that may choose instance ids). |
 | 409 | `environmentConflict` | The instance exists with another environment. |
 | 409 | `productConflict` | The instance exists with another product. |
 | 409 | `instanceNotImported` | The instance was licensed before the API and has to be imported by XWiki SAS first. |

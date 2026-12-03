@@ -114,6 +114,7 @@ class IssuingScriptServiceTest
         when(this.execution.getContext()).thenReturn(new ExecutionContext());
         when(this.configuration.getMainWiki()).thenReturn(MAIN_WIKI);
         when(this.authorization.hasAccess(Right.ADMIN, MAIN_WIKI)).thenReturn(true);
+        when(this.authorization.hasAccess(Right.PROGRAM)).thenReturn(true);
         when(this.documentReferenceResolver.resolve("XWiki.partner", MAIN_WIKI)).thenReturn(ACCOUNT);
         when(this.csrfToken.isTokenValid("token")).thenReturn(true);
     }
@@ -154,6 +155,44 @@ class IssuingScriptServiceTest
         assertEquals(403, this.scriptService.getLastError().getStatus());
         assertEquals("notAllowed", this.scriptService.getLastError().getCode());
         verify(this.importer, never()).importInstances(any(), any(), any(), anyBoolean());
+    }
+
+    @Test
+    void importAndReportNeedATrustedScriptAuthor() throws Exception
+    {
+        // The current user is an admin, but the calling script isn't written by a user with programming rights.
+        when(this.authorization.hasAccess(Right.PROGRAM)).thenReturn(false);
+
+        assertNull(this.scriptService.importInstances("XWiki.partner", "bundle", CSV, "token"));
+        assertEquals(403, this.scriptService.getLastError().getStatus());
+        assertEquals("scriptNotAllowed", this.scriptService.getLastError().getCode());
+        assertNull(this.scriptService.checkImport("XWiki.partner", "bundle", CSV));
+        assertNull(this.scriptService.getReportCsv(FROM, TO));
+        assertEquals("scriptNotAllowed", this.scriptService.getLastError().getCode());
+
+        verify(this.importer, never()).importInstances(any(), any(), any(), anyBoolean());
+        verify(this.usageReport, never()).getReport(any(), any(), any());
+    }
+
+    @Test
+    void ownerMethodsNeedATrustedScriptAuthor() throws Exception
+    {
+        when(this.authorization.hasAccess(Right.PROGRAM)).thenReturn(false);
+
+        assertNull(this.scriptService.getPolicy());
+        assertEquals("scriptNotAllowed", this.scriptService.getLastError().getCode());
+        assertNull(this.scriptService.getInstance("id"));
+        assertNull(this.scriptService.getRenewalDefaults("id"));
+        assertNull(this.scriptService.getLicenseFile("license"));
+        assertNull(this.scriptService.issue(Map.of("product", "bundle"), "token"));
+        assertEquals(403, this.scriptService.getLastError().getStatus());
+        assertEquals("scriptNotAllowed", this.scriptService.getLastError().getCode());
+
+        verify(this.ownerLicenses, never()).getPolicy();
+        verify(this.ownerLicenses, never()).getInstance(any());
+        verify(this.ownerLicenses, never()).getRenewalDefaults(any());
+        verify(this.ownerLicenses, never()).getLicenseFile(any());
+        verify(this.ownerLicenses, never()).issue(any());
     }
 
     @Test

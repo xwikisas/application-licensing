@@ -55,6 +55,8 @@ public class VolumeLimits
 
     private static final long PERCENT = 100;
 
+    private static final String INSTANCE_CREATED_DATE = "instance.createdDate";
+
     private static final String ACTIVE_LICENSES = "from Document doc, "
         + "doc.object(License.Code.LicenseDetailsClass) license, Document instanceDoc, "
         + "instanceDoc.object(License.Code.API.InstanceClass) instance "
@@ -174,12 +176,22 @@ public class VolumeLimits
         return Optional.empty();
     }
 
+    /**
+     * Runs the statement once per condition of {@link LicenseRecordStore#getOwnRecordConditions(String)}, so that only
+     * the instances' own licenses count (not the trials that the store issued to whoever knows the instance id). The
+     * results don't overlap, and counting a row twice wouldn't matter anyway ({@link VolumeUsage#add} keeps one value
+     * per instance).
+     */
     private List<Object[]> execute(String statement, Policy policy, Date now) throws QueryException
     {
-        return this.queryManager.createQuery(statement, Query.XWQL)
-            .setWiki(this.configuration.getMainWiki().getName())
-            .bindValue("accounts", this.instanceRecordStore.getAccountValues(policy.getAccount()))
-            .bindValue("now", now).execute();
+        List<Object[]> rows = new ArrayList<>();
+        for (String condition : LicenseRecordStore.getOwnRecordConditions(INSTANCE_CREATED_DATE)) {
+            rows.addAll(this.queryManager.createQuery(statement + " and " + condition, Query.XWQL)
+                .setWiki(this.configuration.getMainWiki().getName())
+                .bindValue("accounts", this.instanceRecordStore.getAccountValues(policy.getAccount()))
+                .bindValue("now", now).<Object[]>execute());
+        }
+        return rows;
     }
 
     private static boolean hasLimits(Policy policy)

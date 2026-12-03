@@ -41,6 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.endsWith;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -113,11 +114,17 @@ class VolumeLimitsTest
         assertEquals(1, usage.get(VolumeLimit.ACTIVE_TEST_INSTANCES));
         assertEquals(200 + 3 * 500, usage.get(VolumeLimit.TOTAL_USERS));
         // Only the unexpired generated licenses of the account's instances count.
-        verify(this.instancesQuery).bindValue("accounts", ACCOUNT_VALUES);
-        verify(this.instancesQuery).bindValue("now", NOW);
-        verify(this.queryManager, times(2)).createQuery(
+        // Each query runs once per kind of the instances' own licenses (a row counted twice wouldn't matter).
+        verify(this.instancesQuery, times(2)).bindValue("accounts", ACCOUNT_VALUES);
+        verify(this.instancesQuery, times(2)).bindValue("now", NOW);
+        verify(this.queryManager, times(4)).createQuery(
             contains("license.hasLicense = 1 and license.expirationDate > :now"), eq(Query.XWQL));
-        verify(this.queryManager).createQuery(contains("and instance.environment = 'prod'"), eq(Query.XWQL));
+        verify(this.queryManager, times(2)).createQuery(contains("and instance.environment = 'prod'"),
+            eq(Query.XWQL));
+        // Not the trials that the store issued to whoever knows the instance id.
+        for (String condition : LicenseRecordStore.getOwnRecordConditions("instance.createdDate")) {
+            verify(this.queryManager, times(2)).createQuery(endsWith(" and " + condition), eq(Query.XWQL));
+        }
     }
 
     @Test

@@ -22,6 +22,7 @@ package com.xwiki.licensing.internal.issuing;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -130,7 +131,7 @@ class InstanceImporterTest
         licenses(6, license(LicenseType.PAID, FEATURE, true, null));
         licenses(7, license(LicenseType.TRIAL, FEATURE, true, null), license(LicenseType.FREE, FEATURE, true, null));
         licenses(8, license(LicenseType.PAID, "com.xwiki.pro:other", true, null));
-        when(this.licenseRecordStore.getGenerated(id(10))).thenThrow(new QueryException("failed", null, null));
+        when(this.licenseRecordStore.getAllGenerated(id(10))).thenThrow(new QueryException("failed", null, null));
 
         String csv = String.join("\n", "instanceId,environment,domain", "# exported by hand", "",
             id(1) + ",prod,wiki.example.com", id(2) + ", TEST ", id(1) + ",prod", id(3) + ";prod", id(4) + "\tprod",
@@ -170,6 +171,21 @@ class InstanceImporterTest
 
         verify(this.instanceRecordStore, never()).create(any());
         verify(this.configuration, never()).getRecordAuthor();
+    }
+
+    @Test
+    void instanceIdsAreLowerCased() throws Exception
+    {
+        // The signed licenses hold the ids in lower case, so the records use it too.
+        String upper = "ABCDEF00-0000-4000-8000-000000000001";
+        String lower = upper.toLowerCase(Locale.ROOT);
+        when(this.licenseRecordStore.getAllGenerated(lower))
+            .thenReturn(List.of(license(LicenseType.PAID, FEATURE, true, 50L)));
+
+        ImportResult result = this.importer.importInstances(ACCOUNT, PRODUCT, upper + ",prod\n" + lower + ",prod", true);
+
+        assertEquals(List.of("1 IMPORT null", "2 MISMATCH duplicate"), summarize(result));
+        assertEquals(lower, result.getEntries().get(0).getInstanceId());
     }
 
     @Test
@@ -272,7 +288,7 @@ class InstanceImporterTest
 
     private void licenses(int instance, LicenseRecord... licenses) throws Exception
     {
-        when(this.licenseRecordStore.getGenerated(id(instance))).thenReturn(List.of(licenses));
+        when(this.licenseRecordStore.getAllGenerated(id(instance))).thenReturn(List.of(licenses));
     }
 
     private static LicenseRecord license(LicenseType type, String featureId, boolean active, Long maxUserCount)

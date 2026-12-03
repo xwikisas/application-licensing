@@ -202,6 +202,19 @@
       <validationRegExp/>
       <classType>com.xpn.xwiki.objects.classes.NumberClass</classType>
     </maxUserCount>
+    <origin>
+      <customDisplay/>
+      <disabled>0</disabled>
+      <name>origin</name>
+      <number>15</number>
+      <picker>0</picker>
+      <prettyName>Origin</prettyName>
+      <size>30</size>
+      <unmodifiable>0</unmodifiable>
+      <validationMessage/>
+      <validationRegExp/>
+      <classType>com.xpn.xwiki.objects.classes.StringClass</classType>
+    </origin>
     <sendEmails>
       <customDisplay/>
       <defaultValue/>

@@ -20,6 +20,8 @@
 package com.xwiki.licensing.internal.issuing;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -73,6 +75,11 @@ public class LicenseRecordStore
     public static final LocalDocumentReference DETAILS_CLASS =
         new LocalDocumentReference(CODE_SPACE, "LicenseDetailsClass");
 
+    /**
+     * The origin of the records created by the License Issuing API.
+     */
+    public static final String ORIGIN_API = "api";
+
     static final String LICENSE_ID = "licenseId";
 
     static final String TYPE = "type";
@@ -103,25 +110,45 @@ public class LicenseRecordStore
 
     static final String SEND_EMAILS = "sendEmails";
 
+    static final String ORIGIN = "origin";
+
+    /**
+     * See {@link #getOwnRecordConditions(String)}.
+     */
+    private static final String OWN_HISTORY = "(license.type <> 'trial' or license.issueDate <= %s)";
+
+    private static final String OWN_API_TRIALS =
+        "license.type = 'trial' and license.issueDate > %s and license.origin = '" + ORIGIN_API + "'";
+
     private static final String FROM_RECORDS = "from doc.object(License.Code.LicenseDetailsClass) license ";
 
     private static final String LATEST_FIRST =
         "order by license.issueDate desc, license.expirationDate desc, doc.creationDate desc";
 
+    private static final String INSTANCE_QUERY = FROM_RECORDS + "where license.instanceId = :instanceId";
+
+    private static final String GENERATED = INSTANCE_QUERY + " and license.hasLicense = 1 ";
+
+    private static final String GENERATED_QUERY = GENERATED + LATEST_FIRST;
+
     /**
      * Same filter and order as the {@code #getLicenseQuery} macro, restricted to the records that have a signed
      * license (the macro also matches the requests that Sales hasn't generated yet).
      */
-    private static final String LATEST_QUERY = FROM_RECORDS
-        + "where license.instanceId = :instanceId "
-        + "and (license.featureId = :featureId or :featureId member of license.dependentFeatureIds) "
-        + "and license.hasLicense = 1 " + LATEST_FIRST;
+    private static final String FEATURE = "and (license.featureId = :featureId "
+        + "or :featureId member of license.dependentFeatureIds) ";
 
-    private static final String INSTANCE_QUERY = FROM_RECORDS + "where license.instanceId = :instanceId";
-
-    private static final String GENERATED_QUERY = INSTANCE_QUERY + " and license.hasLicense = 1 " + LATEST_FIRST;
+    private static final String CREATED_DATE_PARAMETER = ":createdDate";
 
     private static final String INSTANCE_ID_PARAMETER = INSTANCE_ID;
+
+    /**
+     * Orders the records as {@link #LATEST_FIRST} does, once the results of two queries are merged.
+     */
+    private static final Comparator<LicenseRecord> LATEST_RECORD_FIRST =
+        Comparator.comparing(LicenseRecord::getIssueDate, Comparator.nullsFirst(Comparator.naturalOrder()))
+            .thenComparing(LicenseRecord::getExpirationDate, Comparator.nullsFirst(Comparator.naturalOrder()))
+            .reversed();
 
     @Inject
     private Provider<XWikiContext> contextProvider;
@@ -170,6 +197,9 @@ public class LicenseRecordStore
         object.set(EXPIRATION_DATE, licenseRecord.getExpirationDate(), xcontext);
         object.set(HAS_LICENSE, toInt(licenseRecord.hasLicense()), xcontext);
         object.set(SEND_EMAILS, toInt(licenseRecord.isSendEmails()), xcontext);
+        if (StringUtils.isNotEmpty(licenseRecord.getOrigin())) {
+            object.set(ORIGIN, licenseRecord.getOrigin(), xcontext);
+        }
 
         UserReference author = this.configuration.getRecordAuthor();
         DocumentAuthors authors = document.getAuthors();
@@ -207,21 +237,78 @@ public class LicenseRecordStore
     }
 
     /**
-     * Finds the license currently in use for a feature on an instance, choosing among the generated licenses the
-     * way the {@code #getLicenseQuery} macro does: latest issue date first, then latest expiration date.
+     * The records of an API instance that count as its licenses are:
+     * <ul>
+     * <li>the paid and free licenses, which only Sales and the paid orders issue besides the API;</li>
+     * <li>the licenses issued before the instance record was created (the history of an imported instance);</li>
+     * <li>the trial licenses that the API issued.</li>
+     * </ul>
+     * The trial licenses issued later by anything else than the API are left out: the store issues trials to anyone
+     * who knows an instance id, so they must not decide the licensee, the expiration, the keys or the usage of an
+     * account's instance. XWQL can't express this as one condition (a record without origin, from the store or Sales,
+     * has no {@code origin} property, which leaves it out of any query using it), so it's two queries whose results
+     * don't overlap.
      *
-     * @param instanceId an instance id
+     * @param createdDate the creation date of the instance record in the query: a parameter or a property of the
+     *     instance object
+     * @return the two conditions on the {@code license} object, to run in separate queries
+     */
+    public static List<String> getOwnRecordConditions(String createdDate)
+    {
+        return List.of(String.format(OWN_HISTORY, createdDate), String.format(OWN_API_TRIALS, createdDate));
+    }
+
+    /**
+     * Finds the license currently in use for a feature on an API instance, choosing among its generated licenses (see
+     * {@link #getOwnRecordConditions(String)}) the way the {@code #getLicenseQuery} macro does: latest issue date
+     * first, then latest expiration date.
+     *
+     * @param instance an instance record
      * @param featureId a feature, matched against the licensed feature and its dependent features
      * @return the record of the latest license, or empty if the feature was never licensed on the instance
      * @throws XWikiException if the records can't be read
      * @throws QueryException if the query fails
      */
-    public Optional<LicenseRecord> getLatest(String instanceId, String featureId)
+    public Optional<LicenseRecord> getLatest(InstanceRecord instance, String featureId)
         throws XWikiException, QueryException
     {
-        List<String> results = createQuery(LATEST_QUERY).bindValue(INSTANCE_ID_PARAMETER, instanceId)
-            .bindValue(FEATURE_ID, featureId).setLimit(1).execute();
-        return results.isEmpty() ? Optional.empty() : read(resolve(results.get(0)));
+        return getOwnRecords(instance, FEATURE, featureId, 1).stream().findFirst();
+    }
+
+    /**
+     * @param instance an instance record
+     * @return the records of the generated licenses of the API instance (see {@link #getOwnRecordConditions(String)}),
+     *     the latest issued first
+     * @throws XWikiException if the records can't be read
+     * @throws QueryException if the query fails
+     */
+    public List<LicenseRecord> getGenerated(InstanceRecord instance) throws XWikiException, QueryException
+    {
+        return getOwnRecords(instance, "", null, -1);
+    }
+
+    private List<LicenseRecord> getOwnRecords(InstanceRecord instance, String filter, String featureId, int limit)
+        throws XWikiException, QueryException
+    {
+        // An instance record always has a creation date; without it, no license counts as history.
+        Date createdDate = instance.getCreatedDate() != null ? instance.getCreatedDate() : new Date(0);
+        List<LicenseRecord> records = new ArrayList<>();
+        for (String condition : getOwnRecordConditions(CREATED_DATE_PARAMETER)) {
+            Query query = createQuery(GENERATED + filter + "and " + condition + ' ' + LATEST_FIRST)
+                .bindValue(INSTANCE_ID_PARAMETER, instance.getInstanceId())
+                .bindValue(CREATED_DATE_PARAMETER.substring(1), createdDate);
+            if (featureId != null) {
+                query.bindValue(FEATURE_ID, featureId);
+            }
+            if (limit > 0) {
+                query.setLimit(limit);
+            }
+            for (Object fullName : query.execute()) {
+                read(resolve((String) fullName)).ifPresent(records::add);
+            }
+        }
+        records.sort(LATEST_RECORD_FIRST);
+        return limit > 0 && records.size() > limit ? records.subList(0, limit) : records;
     }
 
     /**
@@ -237,11 +324,12 @@ public class LicenseRecordStore
 
     /**
      * @param instanceId an instance id
-     * @return the records of the generated licenses of the instance, the latest issued first
+     * @return the records of all the generated licenses of the instance, whatever issued them, the latest issued
+     *     first; used before the instance has a record (import), see {@link #getGenerated(InstanceRecord)} otherwise
      * @throws XWikiException if the records can't be read
      * @throws QueryException if the query fails
      */
-    public List<LicenseRecord> getGenerated(String instanceId) throws XWikiException, QueryException
+    public List<LicenseRecord> getAllGenerated(String instanceId) throws XWikiException, QueryException
     {
         List<LicenseRecord> records = new ArrayList<>();
         for (Object fullName : createQuery(GENERATED_QUERY).bindValue(INSTANCE_ID_PARAMETER, instanceId).execute()) {
@@ -292,6 +380,7 @@ public class LicenseRecordStore
         licenseRecord.setExpirationDate(object.getDateValue(EXPIRATION_DATE));
         licenseRecord.setHasLicense(object.getIntValue(HAS_LICENSE) == 1);
         licenseRecord.setSendEmails(object.getIntValue(SEND_EMAILS) == 1);
+        licenseRecord.setOrigin(StringUtils.trimToNull(object.getStringValue(ORIGIN)));
         return Optional.of(licenseRecord);
     }
 

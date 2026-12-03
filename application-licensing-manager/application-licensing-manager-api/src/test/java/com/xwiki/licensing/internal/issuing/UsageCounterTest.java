@@ -103,6 +103,8 @@ class UsageCounterTest
         this.counter.checkRateLimit(this.policy, 2, NOW);
 
         verify(this.alerts, never()).rateLimitReached(this.policy);
+        // Only the licenses that the API issued count, not the ones from Sales or the store.
+        verify(this.queryManager).createQuery(contains("and license.origin = 'api' "), eq(Query.XWQL));
     }
 
     @Test

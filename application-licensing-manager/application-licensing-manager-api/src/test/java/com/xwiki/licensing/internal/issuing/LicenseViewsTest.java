@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -114,9 +115,9 @@ class LicenseViewsTest
     void setUp() throws Exception
     {
         when(this.instanceRecordStore.getInstances(ACCOUNT, null, null)).thenReturn(List.of(this.prod, this.test));
-        when(this.licenseRecordStore.getGenerated(PROD_ID))
+        when(this.licenseRecordStore.getGenerated(this.prod))
             .thenReturn(List.of(this.renewedPro, this.pro, this.injector));
-        when(this.licenseRecordStore.getGenerated(TEST_ID)).thenReturn(List.of());
+        when(this.licenseRecordStore.getGenerated(this.test)).thenReturn(List.of());
         mockKey(this.renewedPro, "KEY3");
         mockKey(this.pro, "KEY2");
         mockKey(this.injector, "KEY1");
@@ -211,7 +212,7 @@ class LicenseViewsTest
         assertEquals(400, exception.getStatus());
         assertEquals("invalidRequest", exception.getCode());
 
-        when(this.licenseRecordStore.getGenerated(PROD_ID)).thenThrow(new QueryException("failed", null, null));
+        when(this.licenseRecordStore.getGenerated(this.prod)).thenThrow(new QueryException("failed", null, null));
         assertEquals(500,
             assertThrows(IssuingException.class, () -> this.views.list(ACCOUNT, null, null, null, false)).getStatus());
     }
@@ -226,6 +227,11 @@ class LicenseViewsTest
 
         assertEquals(this.pro.getLicenseId(), license.getLicenseId());
         assertEquals("KEY2", license.getKey());
+        // The ids are stored in lower case.
+        assertEquals(this.pro.getLicenseId(),
+            this.views.get(ACCOUNT, this.pro.getLicenseId().toUpperCase(Locale.ROOT)).getLicenseId());
+        assertEquals(List.of(PROD_ID), this.views.list(ACCOUNT, PROD_ID.toUpperCase(Locale.ROOT), null, null, false,
+            false).stream().map(InstanceLicenses::getInstanceId).collect(Collectors.toList()));
 
         // Another account gets a 404, as if the license didn't exist.
         assertNotFound(OTHER_ACCOUNT, this.pro.getLicenseId());
@@ -235,6 +241,7 @@ class LicenseViewsTest
     void getNotFound() throws Exception
     {
         assertNotFound(ACCOUNT, "../../License/Data/x");
+        assertNotFound(ACCOUNT, null);
 
         String missing = "b0000000-0000-4000-8000-000000000000";
         when(this.licenseRecordStore.get(missing)).thenReturn(Optional.empty());

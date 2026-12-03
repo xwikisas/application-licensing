@@ -137,7 +137,7 @@ public class UsageReport
         VolumeUsage usage = new VolumeUsage();
         for (InstanceRecord instance : instances) {
             InstanceUsage instanceUsage = new InstanceUsage(instance,
-                this.licenseRecordStore.getGenerated(instance.getInstanceId()), from, to, now, unlimited);
+                this.licenseRecordStore.getGenerated(instance), from, to, now, unlimited);
             instanceUsages.add(instanceUsage);
             if (instanceUsage.isActive() && instance.getEnvironment() != null) {
                 usage.add(instance.getInstanceId(), instance.getEnvironment(), instanceUsage.getUsers());
@@ -183,7 +183,8 @@ public class UsageReport
 
     /**
      * Quotes a CSV value when needed, and neutralizes the values that a spreadsheet would run as a formula (the
-     * domain is sent by the client).
+     * domain is sent by the client). The values holding a semicolon or a tab are quoted too, since a spreadsheet may
+     * use them as separator (depending on the locale), which would start a new cell inside the value.
      */
     static String escape(String value)
     {
@@ -191,7 +192,7 @@ public class UsageReport
         if (StringUtils.startsWithAny(escaped, "=", "+", "-", "@", "\t", "\r")) {
             escaped = "'" + escaped;
         }
-        if (StringUtils.containsAny(escaped, ',', QUOTE, '\n', '\r')) {
+        if (StringUtils.containsAny(escaped, ',', QUOTE, '\n', '\r', ';', '\t')) {
             escaped = QUOTE + escaped.replace("\"", "\"\"") + QUOTE;
         }
         return escaped;

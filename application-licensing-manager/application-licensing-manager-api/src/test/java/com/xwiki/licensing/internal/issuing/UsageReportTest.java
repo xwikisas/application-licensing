@@ -232,16 +232,21 @@ class UsageReportTest
         assertEquals("'+1", UsageReport.escape("+1"));
         assertEquals("'-1", UsageReport.escape("-1"));
         assertEquals("'@sum", UsageReport.escape("@sum"));
-        assertEquals("'\ta", UsageReport.escape("\ta"));
+        assertEquals("\"'\ta\"", UsageReport.escape("\ta"));
         assertEquals("\"a\nb\"", UsageReport.escape("a\nb"));
         assertEquals("\"'\rb\"", UsageReport.escape("\rb"));
+        // A spreadsheet using the semicolon (or the tab) as separator would start a cell with the formula.
+        assertEquals("\"a;=1+1\"", UsageReport.escape("a;=1+1"));
+        assertEquals("\"a\t=1+1\"", UsageReport.escape("a\t=1+1"));
     }
 
     private InstanceRecord instance(String instanceId, DocumentReference account, Environment environment,
         LicenseRecord... licenses) throws Exception
     {
-        when(this.licenseRecordStore.getGenerated(instanceId)).thenReturn(List.of(licenses));
-        return new InstanceRecord(instanceId, account, environment, null, "bundle", InstanceRecord.Origin.API, NOW);
+        InstanceRecord instance =
+            new InstanceRecord(instanceId, account, environment, null, "bundle", InstanceRecord.Origin.API, NOW);
+        when(this.licenseRecordStore.getGenerated(instance)).thenReturn(List.of(licenses));
+        return instance;
     }
 
     private static List<String> ids(List<InstanceUsage> instances)

@@ -22,6 +22,7 @@ package com.xwiki.licensing.internal.issuing;
 import java.util.Date;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -48,6 +49,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -385,7 +387,7 @@ class PolicyValidatorTest
     void renewalWithoutLicenseUsesThePolicyDefaults() throws Exception
     {
         setRenewalPolicy(EnumSet.of(Policy.LicenseeMode.CUSTOMER));
-        when(this.licenseRecordStore.getGenerated(INSTANCE_ID)).thenReturn(List.of());
+        when(this.licenseRecordStore.getGenerated(any(InstanceRecord.class))).thenReturn(List.of());
         when(this.configuration.getInstance(INSTANCE_ID))
             .thenReturn(Optional.of(instance(ACCOUNT, Environment.PROD, PRODUCT_ID)));
         IssuingPlan plan = this.validator.validate(ACCOUNT, request(r -> r.setInstanceId(INSTANCE_ID)));
@@ -400,10 +402,34 @@ class PolicyValidatorTest
     @Test
     void checkInstanceConflicts() throws Exception
     {
+        // The same answer as for an unknown instance: the account may not choose instance ids.
+        assertInstanceError(instance(OTHER_ACCOUNT, Environment.PROD, PRODUCT_ID), 403, "instanceIdNotAllowed");
+        setPolicy(builder -> builder.mayChooseInstanceId(true));
         assertInstanceError(instance(OTHER_ACCOUNT, Environment.PROD, PRODUCT_ID), 409, "instanceIdTaken");
         assertInstanceError(instance(ACCOUNT, Environment.TEST, PRODUCT_ID), 409, "environmentConflict");
         assertInstanceError(instance(ACCOUNT, null, PRODUCT_ID), 409, "environmentConflict");
         assertInstanceError(instance(ACCOUNT, Environment.PROD, "other"), 409, "productConflict");
+    }
+
+    @Test
+    void instanceIdsAreLowerCased() throws Exception
+    {
+        // The signed license holds the id in lower case, so the lookups must use it too.
+        setPolicy(builder -> builder.mayChooseInstanceId(true));
+        when(this.configuration.getInstance(INSTANCE_ID))
+            .thenReturn(Optional.of(instance(OTHER_ACCOUNT, Environment.PROD, PRODUCT_ID)));
+        IssuingPlan plan =
+            this.validator.validate(ACCOUNT, request(r -> r.setInstanceId(INSTANCE_ID.toUpperCase(Locale.ROOT))));
+
+        assertEquals(INSTANCE_ID, plan.getInstanceId());
+        IssuingException exception =
+            assertThrows(IssuingException.class, () -> this.validator.checkInstance(plan, ACCOUNT));
+        assertEquals("instanceIdTaken", exception.getCode());
+
+        when(this.configuration.getInstance(INSTANCE_ID)).thenReturn(Optional.empty());
+        when(this.licenseRecordStore.hasRecords(INSTANCE_ID)).thenReturn(true);
+        exception = assertThrows(IssuingException.class, () -> this.validator.checkInstance(plan, ACCOUNT));
+        assertEquals("instanceNotImported", exception.getCode());
     }
 
     @Test
@@ -486,7 +512,7 @@ class PolicyValidatorTest
 
     private void setCurrentLicense(LicenseRecord current) throws Exception
     {
-        when(this.licenseRecordStore.getGenerated(INSTANCE_ID)).thenReturn(List.of(current));
+        when(this.licenseRecordStore.getGenerated(any(InstanceRecord.class))).thenReturn(List.of(current));
         when(this.configuration.getInstance(INSTANCE_ID))
             .thenReturn(Optional.of(instance(ACCOUNT, Environment.PROD, PRODUCT_ID)));
     }

@@ -23,6 +23,7 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import javax.inject.Inject;
 import javax.inject.Provider;
@@ -81,6 +82,9 @@ public class OwnerLicenses
     @Inject
     private LicenseRecordStore licenseRecordStore;
 
+    @Inject
+    private ApiConfiguration configuration;
+
     /**
      * @return the current user, who is the account
      * @throws IssuingException 401 if the current user is a guest
@@ -115,8 +119,8 @@ public class OwnerLicenses
             if (instanceId == null || !PolicyValidator.UUID.matcher(instanceId).matches()) {
                 throw notFoundInstance(instanceId);
             }
-            List<InstanceLicenses> instances =
-                this.issuingService.list(getAccount(), instanceId, null, null, false).getInstances();
+            List<InstanceLicenses> instances = this.issuingService
+                .list(getAccount(), PolicyValidator.normalizeId(instanceId), null, null, false).getInstances();
             if (instances == null || instances.isEmpty()) {
                 throw notFoundInstance(instanceId);
             }
@@ -137,7 +141,10 @@ public class OwnerLicenses
         return log(() -> {
             Policy policy = this.validator.getPolicy(getAccount());
             try {
-                List<LicenseRecord> records = this.licenseRecordStore.getGenerated(instanceId);
+                Optional<InstanceRecord> instance =
+                    this.configuration.getInstance(PolicyValidator.normalizeId(instanceId));
+                List<LicenseRecord> records =
+                    instance.isPresent() ? this.licenseRecordStore.getGenerated(instance.get()) : List.of();
                 return RenewalDefaults.of(records.isEmpty() ? null : records.get(0), policy);
             } catch (XWikiException | QueryException e) {
                 throw IssuingErrors.internal(
