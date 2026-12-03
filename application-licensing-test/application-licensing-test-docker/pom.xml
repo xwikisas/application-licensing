@@ -86,6 +86,12 @@
       <version>${platform.version}</version>
       <scope>test</scope>
     </dependency>
+    <!-- Reads the JSON responses of the License Issuing API. -->
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
   <build>
     <testSourceDirectory>src/test/it</testSourceDirectory>
@@ -94,6 +100,12 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-failsafe-plugin</artifactId>
+        <configuration>
+          <systemPropertyVariables>
+            <!-- The version of the licensed example extension, which the License Issuing API tests license. -->
+            <licensing.version>${project.version}</licensing.version>
+          </systemPropertyVariables>
+        </configuration>
       </plugin>
     </plugins>
   </build>
