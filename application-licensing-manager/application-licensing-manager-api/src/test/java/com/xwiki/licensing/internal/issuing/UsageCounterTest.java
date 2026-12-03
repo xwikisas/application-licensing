@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.mockito.Answers;
 import org.junit.jupiter.api.Test;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.WikiReference;
@@ -40,6 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.endsWith;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -79,6 +81,8 @@ class UsageCounterTest
 
     private final Query query = mock(Query.class);
 
+    private final Query apiTrialsQuery = mock(Query.class, Answers.RETURNS_SELF);
+
     private final Policy policy = Policy.builder(ACCOUNT).maxIssuancesPerDay(3).build();
 
     @BeforeEach
@@ -92,19 +96,26 @@ class UsageCounterTest
         when(this.query.bindValue("accounts", ACCOUNT_VALUES)).thenReturn(this.query);
         // The window starts 24 hours before the issue date.
         when(this.query.bindValue("since", new Date(NOW.getTime() - 24 * HOUR))).thenReturn(this.query);
-        when(this.query.execute()).thenReturn(List.of(ago(23), ago(22), ago(1)));
+        // The issue dates of the first kind of own licenses, oldest first.
+        when(this.query.execute()).thenReturn(List.of(ago(22), ago(1)));
+        // The trials issued by the API, merged in date order.
+        when(this.queryManager.createQuery(contains("and license.origin = 'api'"), eq(Query.XWQL)))
+            .thenReturn(this.apiTrialsQuery);
+        when(this.apiTrialsQuery.execute()).thenReturn(List.of(ago(23)));
     }
 
     @Test
     void underTheLimit() throws Exception
     {
-        when(this.query.execute()).thenReturn(List.of(ago(23)));
+        when(this.query.execute()).thenReturn(List.of());
 
         this.counter.checkRateLimit(this.policy, 2, NOW);
 
         verify(this.alerts, never()).rateLimitReached(this.policy);
-        // Only the licenses that the API issued count, not the ones from Sales or the store.
-        verify(this.queryManager).createQuery(contains("and license.origin = 'api' "), eq(Query.XWQL));
+        // Only the instances' own licenses count, not the trials that the store issued for their ids.
+        for (String condition : LicenseRecordStore.getOwnRecordConditions("instance.createdDate")) {
+            verify(this.queryManager).createQuery(endsWith(" and " + condition), eq(Query.XWQL));
+        }
     }
 
     @Test
@@ -128,6 +139,7 @@ class UsageCounterTest
     void retryAfterIsAtLeastOneSecond() throws Exception
     {
         when(this.query.execute()).thenReturn(List.of(new Date(NOW.getTime() - 24 * HOUR + 1), ago(2), ago(1)));
+        when(this.apiTrialsQuery.execute()).thenReturn(List.of());
 
         assertEquals(1L,
             assertThrows(IssuingException.class, () -> this.counter.checkRateLimit(this.policy, 1, NOW))

@@ -63,7 +63,7 @@ Create a page `License.Code.API.Products.<productId>`; the page name is the prod
 | Licensee modes / Default licensee mode | partner | Who the licenses are issued to: `partner` (the licensee fields below), `customer` (details sent in the request) or `none`. |
 | Licensee first name, last name, email | | The licensee in `partner` mode. |
 | Support levels / Default support level | none | The support levels the account may request, and the default. |
-| Maximum licenses issued per day | 25 | Rate limit over a rolling 24 hours, counting the licenses that the API issued. Over it, requests get `429` and the alert recipients get an email. |
+| Maximum licenses issued per day | 25 | Rate limit over a rolling 24 hours, counting the licenses of the account's instances (see the notes below for the trials left out). Over it, requests get `429` and the alert recipients get an email. |
 | Maximum active production / test instances, Maximum total users | none | Volume limits. An instance is active while one of its licenses hasn't expired. The total users sum the user limits of the active production instances. |
 | Quota mode | alert | `alert`: email the alert recipients at 80% and 100% of a volume limit. `reject`: also refuse what would go over it (`403 quotaExceeded`). |
 | Send expiration reminders | no | Whether the licensee gets the store's expiration reminder emails for these licenses (the `sendEmails` flag of the license records). |

@@ -19,6 +19,8 @@
  */
 package com.xwiki.licensing.internal.issuing;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -53,15 +55,15 @@ public class UsageCounter
     private static final long SECOND = TimeUnit.SECONDS.toMillis(1);
 
     /**
-     * The licenses that the API issued for the account's instances since a date, oldest first. The licenses issued by
-     * Sales or the store (e.g. the trials that the store issues to whoever knows an instance id) don't count.
+     * The generated licenses of the account's instances issued since a date, to run once per condition of
+     * {@link LicenseRecordStore#getOwnRecordConditions(String)}: the trials that the store issues to whoever knows an
+     * instance id don't count.
      */
     private static final String ISSUE_DATES_QUERY = "select license.issueDate from Document doc, "
         + "doc.object(License.Code.LicenseDetailsClass) license, Document instanceDoc, "
         + "instanceDoc.object(License.Code.API.InstanceClass) instance "
         + "where license.instanceId = instance.instanceId and instance.account in (:accounts) "
-        + "and license.hasLicense = 1 and license.origin = '" + LicenseRecordStore.ORIGIN_API + "' "
-        + "and license.issueDate > :since order by license.issueDate";
+        + "and license.hasLicense = 1 and license.issueDate > :since and ";
 
     @Inject
     private QueryManager queryManager;
@@ -117,13 +119,21 @@ public class UsageCounter
         return getIssueDates(account, now).size();
     }
 
+    /**
+     * @return the issue dates, oldest first
+     */
     private List<Date> getIssueDates(DocumentReference account, Date now) throws IssuingException
     {
         try {
-            return this.queryManager.createQuery(ISSUE_DATES_QUERY, Query.XWQL)
-                .setWiki(this.configuration.getMainWiki().getName())
-                .bindValue("accounts", this.instanceRecordStore.getAccountValues(account))
-                .bindValue("since", new Date(now.getTime() - WINDOW)).execute();
+            List<Date> issueDates = new ArrayList<>();
+            for (String condition : LicenseRecordStore.getOwnRecordConditions("instance.createdDate")) {
+                issueDates.addAll(this.queryManager.createQuery(ISSUE_DATES_QUERY + condition, Query.XWQL)
+                    .setWiki(this.configuration.getMainWiki().getName())
+                    .bindValue("accounts", this.instanceRecordStore.getAccountValues(account))
+                    .bindValue("since", new Date(now.getTime() - WINDOW)).<Date>execute());
+            }
+            Collections.sort(issueDates);
+            return issueDates;
         } catch (QueryException e) {
             throw IssuingErrors.internal("Failed to count the licenses issued by the account.", e);
         }
