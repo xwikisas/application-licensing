@@ -205,6 +205,26 @@ class LicenseViewsTest
     }
 
     @Test
+    void listWithoutExpirationDate() throws Exception
+    {
+        // A record edited by hand, without an expiration date.
+        this.injector.setExpirationDate(null);
+
+        InstanceLicenses instance = this.views.list(ACCOUNT, PROD_ID, null, null, false).get(0);
+
+        assertEquals(3, instance.getLicenses().size());
+        assertNull(instance.getLicenses().get(2).getExpirationDate());
+        assertEquals("KEY3,KEY1", instance.getKeys());
+        // Only the keys that expire count.
+        assertEquals(LicenseViews.format(this.renewedPro.getExpirationDate()), instance.getExpirationDate());
+
+        // It's not active.
+        assertEquals(List.of(this.renewedPro.getLicenseId(), this.pro.getLicenseId()),
+            this.views.list(ACCOUNT, PROD_ID, null, null, true).get(0).getLicenses().stream()
+                .map(LicenseKey::getLicenseId).collect(Collectors.toList()));
+    }
+
+    @Test
     void listErrors() throws Exception
     {
         IssuingException exception =

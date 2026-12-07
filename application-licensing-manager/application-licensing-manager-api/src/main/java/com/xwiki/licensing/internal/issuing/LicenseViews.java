@@ -110,7 +110,7 @@ public class LicenseViews
                 if (wantedInstanceId == null || wantedInstanceId.equals(instance.getInstanceId())) {
                     List<LicenseKey> licenses = new ArrayList<>();
                     for (LicenseRecord licenseRecord : this.licenseRecordStore.getGenerated(instance)) {
-                        if (!activeOnly || licenseRecord.getExpirationDate().after(now)) {
+                        if (!activeOnly || isActive(licenseRecord, now)) {
                             licenses.add(toLicenseKey(licenseRecord, withKeys ? getKey(licenseRecord) : null));
                         }
                     }
@@ -195,14 +195,19 @@ public class LicenseViews
         String expirationDate = null;
         for (LicenseKey license : latest.values()) {
             keys.add(license.getKey());
-            if (expirationDate == null
-                || Instant.parse(license.getExpirationDate()).isBefore(Instant.parse(expirationDate))) {
+            if (license.getExpirationDate() != null && (expirationDate == null
+                || Instant.parse(license.getExpirationDate()).isBefore(Instant.parse(expirationDate)))) {
                 expirationDate = license.getExpirationDate();
             }
         }
         result.setKeys(String.join(",", keys));
         result.setExpirationDate(expirationDate);
         return result;
+    }
+
+    private static boolean isActive(LicenseRecord licenseRecord, Date now)
+    {
+        return licenseRecord.getExpirationDate() != null && licenseRecord.getExpirationDate().after(now);
     }
 
     /**

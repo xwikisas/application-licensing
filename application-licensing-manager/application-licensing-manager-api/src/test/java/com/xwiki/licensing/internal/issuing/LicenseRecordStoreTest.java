@@ -191,6 +191,22 @@ class LicenseRecordStoreTest
     }
 
     @Test
+    void getIssuedByTheApiWithoutAccount() throws Exception
+    {
+        // A marker whose account was cleared by hand.
+        saveRecordWithType("paid");
+        XWikiDocument document =
+            this.oldcore.getSpyXWiki().getDocument(RECORD, this.oldcore.getXWikiContext()).clone();
+        BaseObject issued = new BaseObject();
+        issued.setXClassReference(IssuedLicenseClassInitializer.CLASS_REFERENCE);
+        issued.setStringValue("account", " ");
+        document.addXObject(issued);
+        this.oldcore.getSpyXWiki().saveDocument(document, this.oldcore.getXWikiContext());
+
+        assertNull(this.store.get(LICENSE_ID).get().getIssuingAccount());
+    }
+
+    @Test
     void createWithoutOptionalDetails() throws Exception
     {
         LicenseRecord licenseRecord = new LicenseRecord();
@@ -246,17 +262,29 @@ class LicenseRecordStoreTest
     void getWithoutType() throws Exception
     {
         // A request saved by Sales before choosing the type.
-        XWikiDocument document = new XWikiDocument(RECORD);
-        BaseObject object = new BaseObject();
-        object.setXClassReference(LicenseRecordStore.DETAILS_CLASS);
-        object.setStringValue("licenseId", LICENSE_ID);
-        document.addXObject(object);
-        this.oldcore.getSpyXWiki().saveDocument(document, this.oldcore.getXWikiContext());
+        saveRecordWithType(null);
 
         LicenseRecord read = this.store.get(LICENSE_ID).get();
 
         assertEquals(LICENSE_ID, read.getLicenseId());
         assertNull(read.getType());
+    }
+
+    @Test
+    void getWithUnknownType() throws Exception
+    {
+        // A type edited by hand.
+        saveRecordWithType("enterprise");
+
+        assertNull(this.store.get(LICENSE_ID).get().getType());
+    }
+
+    @Test
+    void getWithTypeInAnyCase() throws Exception
+    {
+        saveRecordWithType(" Paid ");
+
+        assertEquals(LicenseType.PAID, this.store.get(LICENSE_ID).get().getType());
     }
 
     @Test
@@ -421,6 +449,19 @@ class LicenseRecordStoreTest
     /**
      * Declares the properties of {@code License.Code.LicenseDetailsClass} as the XAR does.
      */
+    private void saveRecordWithType(String type) throws Exception
+    {
+        XWikiDocument document = new XWikiDocument(RECORD);
+        BaseObject object = new BaseObject();
+        object.setXClassReference(LicenseRecordStore.DETAILS_CLASS);
+        object.setStringValue("licenseId", LICENSE_ID);
+        if (type != null) {
+            object.setStringValue("type", type);
+        }
+        document.addXObject(object);
+        this.oldcore.getSpyXWiki().saveDocument(document, this.oldcore.getXWikiContext());
+    }
+
     private void saveDetailsClass() throws Exception
     {
         XWikiDocument classDocument = new XWikiDocument(

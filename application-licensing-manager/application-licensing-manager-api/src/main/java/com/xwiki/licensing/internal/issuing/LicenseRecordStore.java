@@ -31,6 +31,7 @@ import javax.inject.Named;
 import javax.inject.Provider;
 import javax.inject.Singleton;
 
+import org.apache.commons.lang3.EnumUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.xwiki.component.annotation.Component;
 import org.xwiki.model.document.DocumentAuthors;
@@ -445,7 +446,7 @@ public class LicenseRecordStore
 
     private static LicenseType toLicenseType(String value)
     {
-        return StringUtils.isBlank(value) ? null : LicenseType.valueOf(value.toUpperCase(Locale.ROOT));
+        return StringUtils.isBlank(value) ? null : EnumUtils.getEnumIgnoreCase(LicenseType.class, value.trim());
     }
 
     private static Integer toInt(boolean value)
