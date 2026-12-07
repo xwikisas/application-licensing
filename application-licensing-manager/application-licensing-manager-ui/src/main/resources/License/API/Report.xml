@@ -145,7 +145,7 @@ $services.localization.render('licensing.api.report.description')
           &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('licensing.api.instanceId'))&lt;/th&gt;
           &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('licensing.api.environment'))&lt;/th&gt;
           &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('licensing.api.domain'))&lt;/th&gt;
-          &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('licensing.api.product'))&lt;/th&gt;
+          &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('licensing.api.products'))&lt;/th&gt;
           &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('licensing.api.origin'))&lt;/th&gt;
           &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('licensing.api.report.activeUntil'))&lt;/th&gt;
           &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('licensing.api.report.users'))&lt;/th&gt;
@@ -159,7 +159,7 @@ $services.localization.render('licensing.api.report.description')
             &lt;td&gt;&lt;code&gt;$escapetool.xml($instance.instanceId)&lt;/code&gt;&lt;/td&gt;
             &lt;td&gt;$!escapetool.xml($instance.environment.value)&lt;/td&gt;
             &lt;td&gt;$!escapetool.xml($instance.domain)&lt;/td&gt;
-            &lt;td&gt;$!escapetool.xml($instance.product)&lt;/td&gt;
+            &lt;td&gt;$!escapetool.xml($stringtool.join($instance.products, ', '))&lt;/td&gt;
             &lt;td&gt;#if ($instance.origin)$escapetool.xml($services.localization.render("licensing.api.origin.$instance.origin"))#end&lt;/td&gt;
             &lt;td&gt;#licensingDate($usage.activeUntil)#if (!$usage.active) ($escapetool.xml($services.localization.render('licensing.api.report.inactive')))#end&lt;/td&gt;
             &lt;td&gt;$usage.users&lt;/td&gt;

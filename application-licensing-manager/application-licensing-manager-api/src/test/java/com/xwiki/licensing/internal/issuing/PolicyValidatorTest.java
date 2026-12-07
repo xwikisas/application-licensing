@@ -39,6 +39,7 @@ import org.xwiki.test.junit5.mockito.MockComponent;
 import org.xwiki.user.UserReference;
 
 import com.xpn.xwiki.XWikiException;
+import com.xwiki.licensing.LicenseType;
 import com.xwiki.licensing.manager.IssuingException;
 import com.xwiki.licensing.manager.rest.model.IssueRequest;
 import com.xwiki.licensing.manager.rest.model.LicenseeDetails;
@@ -50,6 +51,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -294,16 +296,69 @@ class PolicyValidatorTest
     {
         InstanceRecord instance = instance(ACCOUNT, Environment.PROD, PRODUCT_ID);
         when(this.configuration.getInstance(INSTANCE_ID)).thenReturn(Optional.of(instance));
+        LicenseRecord injector = record(null, null, null, 15L, null);
+        when(this.licenseRecordStore.getLatest(instance, "com.xwiki:injector")).thenReturn(Optional.of(injector));
         IssuingPlan plan = this.validator.validate(ACCOUNT, request(r -> r.setInstanceId(INSTANCE_ID)));
 
         this.validator.checkInstance(plan, ACCOUNT);
 
         assertTrue(plan.isRenewal());
+        assertFalse(plan.isPromotion());
+        assertFalse(plan.isNewProduct());
         assertSame(instance, plan.getExistingInstance());
         assertEquals(INSTANCE_ID, plan.getInstanceId());
-        // A renewal only licenses the renewed features.
+        // A renewal only licenses the renewed features, plus those without a current license.
         assertEquals(List.of("com.xwiki.pro:xwiki-pro-ui"), plan.getFeatureIds());
         assertEquals(1, plan.getLicenseCount());
+
+        // A free license from Sales is current too: it isn't replaced by a paid one that would never be renewed.
+        injector.setType(LicenseType.FREE);
+        this.validator.checkInstance(plan, ACCOUNT);
+        assertEquals(List.of("com.xwiki.pro:xwiki-pro-ui"), plan.getFeatureIds());
+
+        // Only a trial isn't, when paid licenses are issued.
+        injector.setType(LicenseType.TRIAL);
+        this.validator.checkInstance(plan, ACCOUNT);
+        assertEquals(PRODUCT.getFeatureIds(), plan.getFeatureIds());
+    }
+
+    @Test
+    void renewalThatAddsAProduct() throws Exception
+    {
+        InstanceRecord instance = instance(ACCOUNT, Environment.PROD, "other");
+        when(this.configuration.getInstance(INSTANCE_ID)).thenReturn(Optional.of(instance));
+        IssuingPlan plan = this.validator.validate(ACCOUNT, request(r -> r.setInstanceId(INSTANCE_ID)));
+
+        this.validator.checkInstance(plan, ACCOUNT);
+
+        assertTrue(plan.isNewProduct());
+        // Never licensed on the instance: all the features of the product.
+        assertEquals(PRODUCT.getFeatureIds(), plan.getFeatureIds());
+    }
+
+    @Test
+    void promotion() throws Exception
+    {
+        setPolicy(builder -> builder.allowedEnvironments(EnumSet.of(Environment.PROD, Environment.TEST))
+            .mayPromoteTestInstances(true).userCounts(100L, 20L).support(List.of(GOLD, SILVER), GOLD));
+        InstanceRecord instance = instance(ACCOUNT, Environment.TEST, PRODUCT_ID);
+        when(this.configuration.getInstance(INSTANCE_ID)).thenReturn(Optional.of(instance));
+        // The trial licenses of the instance.
+        LicenseRecord trial = record("Cora", "Customer", "cora@customer.example", 50L, SILVER);
+        trial.setType(LicenseType.TRIAL);
+        when(this.licenseRecordStore.getGenerated(instance)).thenReturn(List.of(trial));
+        when(this.licenseRecordStore.getLatest(eq(instance), any())).thenReturn(Optional.of(trial));
+        IssuingPlan plan = this.validator.validate(ACCOUNT, request(r -> r.setInstanceId(INSTANCE_ID)));
+
+        this.validator.checkInstance(plan, ACCOUNT);
+
+        assertTrue(plan.isPromotion());
+        assertEquals(Environment.PROD, plan.getEnvironment());
+        // Every feature gets a paid license, with the policy defaults rather than the values of the trial.
+        assertEquals(PRODUCT.getFeatureIds(), plan.getFeatureIds());
+        assertEquals(20L, plan.getMaxUserCount());
+        assertEquals(GOLD, plan.getSupport());
+        assertEquals("Partner", plan.getLicensee().getFirstName());
     }
 
     @Test
@@ -406,9 +461,21 @@ class PolicyValidatorTest
         assertInstanceError(instance(OTHER_ACCOUNT, Environment.PROD, PRODUCT_ID), 403, "instanceIdNotAllowed");
         setPolicy(builder -> builder.mayChooseInstanceId(true));
         assertInstanceError(instance(OTHER_ACCOUNT, Environment.PROD, PRODUCT_ID), 409, "instanceIdTaken");
-        assertInstanceError(instance(ACCOUNT, Environment.TEST, PRODUCT_ID), 409, "environmentConflict");
         assertInstanceError(instance(ACCOUNT, null, PRODUCT_ID), 409, "environmentConflict");
-        assertInstanceError(instance(ACCOUNT, Environment.PROD, "other"), 409, "productConflict");
+        // A promotion needs the policy flag.
+        assertInstanceError(instance(ACCOUNT, Environment.TEST, PRODUCT_ID), 409, "environmentConflict");
+        // Production instances never go back to test, even when promotions are allowed.
+        setPolicy(builder -> builder.allowedEnvironments(EnumSet.of(Environment.PROD, Environment.TEST))
+            .mayPromoteTestInstances(true));
+        when(this.configuration.getInstance(INSTANCE_ID))
+            .thenReturn(Optional.of(instance(ACCOUNT, Environment.PROD, PRODUCT_ID)));
+        IssuingPlan plan = this.validator.validate(ACCOUNT, request(r -> {
+            r.setInstanceId(INSTANCE_ID);
+            r.setEnvironment("test");
+        }));
+        IssuingException exception =
+            assertThrows(IssuingException.class, () -> this.validator.checkInstance(plan, ACCOUNT));
+        assertEquals("environmentConflict", exception.getCode());
     }
 
     @Test
@@ -534,6 +601,7 @@ class PolicyValidatorTest
         licenseRecord.setEmail(email);
         licenseRecord.setMaxUserCount(maxUserCount);
         licenseRecord.setSupport(support);
+        licenseRecord.setType(LicenseType.PAID);
         return licenseRecord;
     }
 
@@ -542,10 +610,10 @@ class PolicyValidatorTest
         return new Policy.Licensee("Partner", "Inc", "partner@example.com");
     }
 
-    private static InstanceRecord instance(DocumentReference account, Environment environment, String product)
+    private static InstanceRecord instance(DocumentReference account, Environment environment, String... products)
     {
-        return new InstanceRecord(INSTANCE_ID, account, environment, null, product, InstanceRecord.Origin.API,
-            new Date());
+        return new InstanceRecord(INSTANCE_ID, account, environment, null, List.of(products),
+            InstanceRecord.Origin.API, new Date());
     }
 
     private static IssueRequest request()

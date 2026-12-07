@@ -38,7 +38,7 @@ public class InstanceLicenses
 
     private String domain;
 
-    private String product;
+    private List<String> products;
 
     private String expirationDate;
 
@@ -95,19 +95,19 @@ public class InstanceLicenses
     }
 
     /**
-     * @return the product licensed on the instance
+     * @return the products licensed on the instance, in the order they were added
      */
-    public String getProduct()
+    public List<String> getProducts()
     {
-        return this.product;
+        return this.products;
     }
 
     /**
-     * @param product the product licensed on the instance
+     * @param products the products licensed on the instance
      */
-    public void setProduct(String product)
+    public void setProducts(List<String> products)
     {
-        this.product = product;
+        this.products = products;
     }
 
     /**

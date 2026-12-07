@@ -43,7 +43,7 @@ $services.localization.render('licensing.api.instances.description')
   id="licensing-instances"
   source="liveTable"
   sourceParameters="className=License.Code.API.InstanceClass&amp;translationPrefix=licensing.api.instances."
-  properties="instanceId,account,environment,domain,product,origin,createdDate"
+  properties="instanceId,account,environment,domain,products,origin,createdDate"
   sort="createdDate:desc"
   limit="25"}}{{/liveData}}
 {{/velocity}}</content>

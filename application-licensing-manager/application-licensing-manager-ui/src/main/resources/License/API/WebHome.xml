@@ -182,7 +182,8 @@ $services.localization.render('licensing.api.owner.adminLinks')
 * [[$services.localization.render('licensing.api.instances.title')&gt;&gt;License.API.Instances.WebHome]]
   #end
 #else
-## Renewal: the instance, product and environment are fixed.
+## Renewal: the instance is fixed. Another product of the policy adds it to the instance, and a test instance can be
+## promoted to production when the policy allows it.
 ## The renewal form starts with the values of the current license of the instance.
 #set ($renewInstance = $NULL)
 #set ($renewDefaults = $NULL)
@@ -237,6 +238,7 @@ $services.localization.render('licensing.api.owner.adminLinks')
         &lt;tr&gt;&lt;th scope="row"&gt;#licensingT('licensing.api.owner.policy.licenseeModes')&lt;/th&gt;&lt;td&gt;#licensingList($policy.licenseeModes)&lt;/td&gt;&lt;/tr&gt;
         &lt;tr&gt;&lt;th scope="row"&gt;#licensingT('licensing.api.owner.policy.maxBatchSize')&lt;/th&gt;&lt;td&gt;#licensingValue($policy.maxBatchSize)&lt;/td&gt;&lt;/tr&gt;
         &lt;tr&gt;&lt;th scope="row"&gt;#licensingT('licensing.api.owner.policy.mayChooseInstanceId')&lt;/th&gt;&lt;td&gt;#if ($policy.mayChooseInstanceId)#licensingT('yes')#else#licensingT('no')#end&lt;/td&gt;&lt;/tr&gt;
+        &lt;tr&gt;&lt;th scope="row"&gt;#licensingT('licensing.api.owner.policy.mayPromoteTestInstances')&lt;/th&gt;&lt;td&gt;#if ($policy.mayPromoteTestInstances)#licensingT('yes')#else#licensingT('no')#end&lt;/td&gt;&lt;/tr&gt;
       &lt;/tbody&gt;
     &lt;/table&gt;
   &lt;/div&gt;
@@ -267,7 +269,7 @@ $services.localization.render('licensing.api.owner.adminLinks')
 {{liveData
   id="licensing-owner-licenses"
   source="licensingOwnerLicenses"
-  properties="instanceId,environment,product,domain,featureId,type,maxUserCount,issueDate,expirationDate,status,actions"
+  properties="instanceId,environment,products,domain,featureId,type,maxUserCount,issueDate,expirationDate,status,actions"
   sort="expirationDate:asc"
   limit="15"}}
 {"query": {"filters": [{"property": "status", "constraints": [{"operator": "equals", "value": "active"}]}]}}
@@ -289,12 +291,43 @@ $services.localization.render('licensing.api.owner.adminLinks')
   &lt;dl&gt;
   #if ($renewInstance)
     #set ($environment = $renewInstance.environment)
+    #set ($canPromote = $environment == 'test' &amp;&amp; $policy.mayPromoteTestInstances &amp;&amp; $policy.environments.contains('prod'))
+    #if ($canPromote &amp;&amp; $issueError &amp;&amp; $request.environment == 'prod')
+      #set ($environment = 'prod')
+    #end
+    #set ($selectedProduct = "$!request.product")
+    #if ($selectedProduct == '')
+      #foreach ($product in $renewInstance.products)
+        #if ($selectedProduct == '' &amp;&amp; $policy.products.contains($product))
+          #set ($selectedProduct = $product)
+        #end
+      #end
+    #end
     &lt;input type="hidden" name="renew" value="$escapetool.xml($renewInstance.instanceId)" /&gt;
     &lt;input type="hidden" name="instanceId" value="$escapetool.xml($renewInstance.instanceId)" /&gt;
-    &lt;input type="hidden" name="product" value="$escapetool.xml($renewInstance.product)" /&gt;
-    &lt;input type="hidden" name="environment" value="$escapetool.xml($environment)" /&gt;
     &lt;dt&gt;&lt;label&gt;#licensingT('licensing.api.instanceId')&lt;/label&gt;&lt;/dt&gt;
-    &lt;dd&gt;&lt;code&gt;$escapetool.xml($renewInstance.instanceId)&lt;/code&gt; ($escapetool.xml($renewInstance.product), $escapetool.xml($environment))&lt;/dd&gt;
+    &lt;dd&gt;&lt;code&gt;$escapetool.xml($renewInstance.instanceId)&lt;/code&gt; ($escapetool.xml($stringtool.join($renewInstance.products, ', ')), $escapetool.xml($renewInstance.environment))&lt;/dd&gt;
+    &lt;dt&gt;&lt;label for="licensingIssueProduct"&gt;#licensingT('licensing.api.product')&lt;/label&gt;
+      &lt;span class="xHint"&gt;#licensingT('licensing.api.owner.renew.product.hint')&lt;/span&gt;&lt;/dt&gt;
+    &lt;dd&gt;
+      &lt;select id="licensingIssueProduct" name="product" required="required"&gt;
+        #foreach ($product in $policy.products)
+          #licensingOption($product $escapetool.xml($product) $selectedProduct)
+        #end
+      &lt;/select&gt;
+    &lt;/dd&gt;
+    #if ($canPromote)
+      &lt;dt&gt;&lt;label for="licensingIssueEnvironment"&gt;#licensingT('licensing.api.environment')&lt;/label&gt;
+        &lt;span class="xHint"&gt;#licensingT('licensing.api.owner.renew.environment.hint')&lt;/span&gt;&lt;/dt&gt;
+      &lt;dd&gt;
+        &lt;select id="licensingIssueEnvironment" name="environment" required="required"&gt;
+          #licensingOption('test' $escapetool.xml($services.localization.render('licensing.api.owner.renew.environment.test')) $environment)
+          #licensingOption('prod' $escapetool.xml($services.localization.render('licensing.api.owner.renew.environment.prod')) $environment)
+        &lt;/select&gt;
+      &lt;/dd&gt;
+    #else
+      &lt;input type="hidden" name="environment" value="$escapetool.xml($environment)" /&gt;
+    #end
     #set ($defaultDomain = $renewInstance.domain)
   #else
     #set ($environment = "$!request.environment")
@@ -342,7 +375,7 @@ $services.localization.render('licensing.api.owner.adminLinks')
       &lt;select id="licensingIssueDuration" name="duration" required="required"&gt;
         #foreach ($entry in [['prod', $policy.prodDurations], ['test', $policy.testDurations]])
           #set ($durationEnvironment = $entry.get(0))
-          #if ($policy.environments.contains($durationEnvironment) &amp;&amp; (!$renewInstance || $environment == $durationEnvironment))
+          #if ($policy.environments.contains($durationEnvironment) &amp;&amp; (!$renewInstance || $canPromote || $environment == $durationEnvironment))
             #foreach ($duration in $entry.get(1))
               &lt;option value="$escapetool.xml($duration)" data-environment="$durationEnvironment"#if ($environment != $durationEnvironment) hidden="hidden" disabled="disabled"#end#if ($issueError &amp;&amp; $request.duration == $duration &amp;&amp; $environment == $durationEnvironment) selected="selected"#end&gt;#licensingDuration($duration)&lt;/option&gt;
             #end

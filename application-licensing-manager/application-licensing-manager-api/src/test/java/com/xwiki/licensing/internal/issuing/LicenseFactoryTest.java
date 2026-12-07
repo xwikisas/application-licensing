@@ -166,12 +166,48 @@ class LicenseFactoryTest
     {
         IssuingPlan plan = renewal();
         ZonedDateTime current = ISSUE.plusMonths(2);
+        LicenseRecord currentLicense = record(Date.from(current.toInstant()));
+        currentLicense.setType(LicenseType.PAID);
         when(this.licenseRecordStore.getLatest(any(InstanceRecord.class), eq(FEATURE_ID)))
-            .thenReturn(Optional.of(record(Date.from(current.toInstant()))));
+            .thenReturn(Optional.of(currentLicense));
 
         LicenseRecord licenseRecord = this.factory.create(plan, INSTANCE_ID, FEATURE_ID, ISSUE_DATE).getRecord();
 
         assertEquals(Date.from(current.plusYears(1).toInstant()), licenseRecord.getExpirationDate());
+    }
+
+    @Test
+    void paidRenewalDoesNotExtendATrial() throws Exception
+    {
+        // A promoted instance: the paid license doesn't get the rest of the trial.
+        IssuingPlan plan = renewal();
+        LicenseRecord trial = record(Date.from(ISSUE.plusMonths(5).toInstant()));
+        trial.setType(LicenseType.TRIAL);
+        when(this.licenseRecordStore.getLatest(any(InstanceRecord.class), eq(FEATURE_ID)))
+            .thenReturn(Optional.of(trial));
+
+        LicenseRecord licenseRecord = this.factory.create(plan, INSTANCE_ID, FEATURE_ID, ISSUE_DATE).getRecord();
+
+        assertEquals(LicenseType.PAID, licenseRecord.getType());
+        assertEquals(Date.from(ISSUE.plusYears(1).toInstant()), licenseRecord.getExpirationDate());
+    }
+
+    @Test
+    void renewalExtendsAFreeLicense() throws Exception
+    {
+        // A free license from Sales: its days are kept, for a paid or a trial renewal.
+        ZonedDateTime current = ISSUE.plusMonths(5);
+        LicenseRecord free = record(Date.from(current.toInstant()));
+        free.setType(LicenseType.FREE);
+        when(this.licenseRecordStore.getLatest(any(InstanceRecord.class), eq(FEATURE_ID)))
+            .thenReturn(Optional.of(free));
+
+        assertEquals(Date.from(current.plusYears(1).toInstant()),
+            this.factory.create(renewal(), INSTANCE_ID, FEATURE_ID, ISSUE_DATE).getRecord().getExpirationDate());
+        IssuingPlan testRenewal = renewal();
+        testRenewal.setEnvironment(Environment.TEST);
+        assertEquals(Date.from(current.plusYears(1).toInstant()),
+            this.factory.create(testRenewal, INSTANCE_ID, FEATURE_ID, ISSUE_DATE).getRecord().getExpirationDate());
     }
 
     @Test
@@ -245,7 +281,7 @@ class LicenseFactoryTest
     private IssuingPlan renewal()
     {
         IssuingPlan plan = plan(Environment.PROD, null);
-        plan.setExistingInstance(new InstanceRecord(INSTANCE_ID, ACCOUNT, Environment.PROD, null, "bundle",
+        plan.setExistingInstance(new InstanceRecord(INSTANCE_ID, ACCOUNT, Environment.PROD, null, List.of("bundle"),
             InstanceRecord.Origin.IMPORT, ISSUE_DATE));
         return plan;
     }

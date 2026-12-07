@@ -62,7 +62,7 @@ public class UsageReport
     private static final String POLICY_ACCOUNTS_QUERY = "select distinct policy." + PolicyClassInitializer.ACCOUNT
         + " from Document doc, doc.object(" + PolicyClassInitializer.CLASS_NAME + ") policy";
 
-    private static final String CSV_HEADER = "account,policyEnabled,instanceId,environment,domain,product,origin,"
+    private static final String CSV_HEADER = "account,policyEnabled,instanceId,environment,domain,products,origin,"
         + "active,activeUntil,users,licensesIssued";
 
     private static final char QUOTE = '"';
@@ -149,7 +149,8 @@ public class UsageReport
 
     /**
      * @param report a usage report
-     * @return the report as CSV, one line per instance, for billing
+     * @return the report as CSV, one line per instance, for billing; the products of an instance are separated by
+     *     spaces
      */
     public String toCsv(List<AccountUsage> report)
     {
@@ -161,7 +162,7 @@ public class UsageReport
                     account.getPolicy() != null ? String.valueOf(account.getPolicy().isEnabled()) : "",
                     instance.getInstanceId(),
                     instance.getEnvironment() != null ? instance.getEnvironment().getValue() : "",
-                    instance.getDomain(), instance.getProduct(),
+                    instance.getDomain(), String.join(" ", instance.getProducts()),
                     instance.getOrigin() != null ? instance.getOrigin().name().toLowerCase(Locale.ROOT) : "",
                     String.valueOf(usage.isActive()), format(usage.getActiveUntil()),
                     String.valueOf(usage.getUsers()), String.valueOf(usage.getIssuedLicenses().size()));

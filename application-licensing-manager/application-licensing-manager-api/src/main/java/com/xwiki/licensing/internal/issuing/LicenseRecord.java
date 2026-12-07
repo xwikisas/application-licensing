@@ -93,6 +93,19 @@ public class LicenseRecord
     }
 
     /**
+     * Whether this license is the current one of its feature when a license of the given type is issued for the same
+     * instance: always, except a trial when a paid license is issued (the trials left on a promoted instance). The
+     * current license sets the start of the new one, the values a renewal keeps and the features it issues again.
+     *
+     * @param issued the type of the license being issued
+     * @return whether this license counts as current for the issuance
+     */
+    public boolean countsAsCurrentFor(LicenseType issued)
+    {
+        return !(issued == LicenseType.PAID && this.type == LicenseType.TRIAL);
+    }
+
+    /**
      * @param type the license type
      */
     public void setType(LicenseType type)

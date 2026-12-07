@@ -139,7 +139,7 @@ class UsageReportTest
         instances.add(instance("x1", PARTNER, null, license("x1", null, NOW.getTime() + DAY, null)));
         instances.add(instance("o1", OTHER, Environment.PROD, license("o1", null, NOW.getTime() + DAY, null)));
         instances.add(instance("o2", OTHER, Environment.TEST));
-        instances.add(new InstanceRecord("n1", null, Environment.PROD, null, "bundle", InstanceRecord.Origin.API,
+        instances.add(new InstanceRecord("n1", null, Environment.PROD, null, List.of("bundle"), InstanceRecord.Origin.API,
             NOW));
         when(this.instanceRecordStore.getAllInstances()).thenReturn(instances);
 
@@ -204,20 +204,20 @@ class UsageReportTest
     void toCsv() throws Exception
     {
         Date expiration = new Date(1_800_000_000_000L);
-        InstanceRecord p1 = new InstanceRecord("p1", PARTNER, Environment.PROD, "=1+1,\"wiki\"", "bundle",
+        InstanceRecord p1 = new InstanceRecord("p1", PARTNER, Environment.PROD, "=1+1,\"wiki\"", List.of("bundle"),
             InstanceRecord.Origin.IMPORT, NOW);
-        InstanceRecord x1 = new InstanceRecord("x1", PARTNER, null, null, "bundle", null, NOW);
+        InstanceRecord x1 = new InstanceRecord("x1", PARTNER, null, null, List.of("bundle"), null, NOW);
         LicenseRecord license = license("l1", FROM, expiration.getTime(), 20L);
         Policy disabled = Policy.builder(PARTNER).enabled(false).build();
         AccountUsage partner = new AccountUsage(PARTNER, "XWiki.partner", disabled,
             List.of(new InstanceUsage(p1, List.of(license), FROM, TO, FROM, 0),
                 new InstanceUsage(x1, List.of(), FROM, TO, FROM, 0)), new VolumeUsage());
-        InstanceRecord o1 = new InstanceRecord("o1", OTHER, Environment.TEST, null, "bundle",
+        InstanceRecord o1 = new InstanceRecord("o1", OTHER, Environment.TEST, null, List.of("bundle"),
             InstanceRecord.Origin.API, NOW);
         AccountUsage other = new AccountUsage(OTHER, "XWiki.other", null,
             List.of(new InstanceUsage(o1, List.of(), FROM, TO, FROM, 0)), new VolumeUsage());
 
-        assertEquals("account,policyEnabled,instanceId,environment,domain,product,origin,active,activeUntil,users,"
+        assertEquals("account,policyEnabled,instanceId,environment,domain,products,origin,active,activeUntil,users,"
             + "licensesIssued\n"
             + "XWiki.partner,false,p1,prod,\"'=1+1,\"\"wiki\"\"\",bundle,import,true,2027-01-15T08:00:00Z,20,1\n"
             + "XWiki.partner,false,x1,,,bundle,,false,,0,0\n"
@@ -244,7 +244,7 @@ class UsageReportTest
         LicenseRecord... licenses) throws Exception
     {
         InstanceRecord instance =
-            new InstanceRecord(instanceId, account, environment, null, "bundle", InstanceRecord.Origin.API, NOW);
+            new InstanceRecord(instanceId, account, environment, null, List.of("bundle"), InstanceRecord.Origin.API, NOW);
         when(this.licenseRecordStore.getGenerated(instance)).thenReturn(List.of(licenses));
         return instance;
     }

@@ -289,7 +289,7 @@ public class InstanceImporter
         Environment environment = Environment.fromValue(entry.getEnvironment()).orElseThrow();
         try {
             this.instanceRecordStore.create(new InstanceRecord(entry.getInstanceId(), account, environment,
-                entry.getDomain(), product.getId(), InstanceRecord.Origin.IMPORT, now));
+                entry.getDomain(), List.of(product.getId()), InstanceRecord.Origin.IMPORT, now));
         } catch (XWikiException e) {
             this.logger.warn("Failed to import the instance [{}].", entry.getInstanceId(), e);
             entry.setStatus(FAILED, IssuingErrors.INTERNAL_ERROR, "The instance record can't be saved.");

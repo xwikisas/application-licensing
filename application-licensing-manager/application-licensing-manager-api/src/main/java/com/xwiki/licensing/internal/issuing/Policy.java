@@ -115,6 +115,8 @@ public final class Policy
 
     private boolean mayChooseInstanceId;
 
+    private boolean mayPromoteTestInstances;
+
     private int maxBatchSize = DEFAULT_MAX_BATCH_SIZE;
 
     private Set<LicenseeMode> licenseeModes = EnumSet.of(LicenseeMode.PARTNER);
@@ -231,6 +233,15 @@ public final class Policy
     public boolean mayChooseInstanceId()
     {
         return this.mayChooseInstanceId;
+    }
+
+    /**
+     * @return whether the account may promote its test instances to production: a production request for a test
+     *     instance then issues paid licenses and changes the environment of the instance
+     */
+    public boolean mayPromoteTestInstances()
+    {
+        return this.mayPromoteTestInstances;
     }
 
     /**
@@ -508,6 +519,16 @@ public final class Policy
         public Builder mayChooseInstanceId(boolean mayChooseInstanceId)
         {
             this.policy.mayChooseInstanceId = mayChooseInstanceId;
+            return this;
+        }
+
+        /**
+         * @param mayPromoteTestInstances whether the account may promote its test instances to production
+         * @return this builder
+         */
+        public Builder mayPromoteTestInstances(boolean mayPromoteTestInstances)
+        {
+            this.policy.mayPromoteTestInstances = mayPromoteTestInstances;
             return this;
         }
 

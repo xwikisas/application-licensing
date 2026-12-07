@@ -54,10 +54,12 @@ class ApiClassInitializersTest
 
         assertTrue(initializer.isMainWikiOnly());
         assertEquals(List.of("License", "Code", "API"), PolicyClassInitializer.CODE_SPACE);
-        assertEquals(28, xclass.getPropertyNames().length);
+        assertEquals(29, xclass.getPropertyNames().length);
         assertFalse(((UsersClass) xclass.get(PolicyClassInitializer.ACCOUNT)).isMultiSelect());
         assertEquals(1, ((BooleanClass) xclass.get(PolicyClassInitializer.ENABLED)).getDefaultValue());
         assertEquals(0, ((BooleanClass) xclass.get(PolicyClassInitializer.MAY_CHOOSE_INSTANCE_ID)).getDefaultValue());
+        assertEquals(0,
+            ((BooleanClass) xclass.get(PolicyClassInitializer.MAY_PROMOTE_TEST_INSTANCES)).getDefaultValue());
 
         // Lists of free text keep their order (the first duration is the default) and aren't stored relationally.
         StaticListClass durations = (StaticListClass) xclass.get(PolicyClassInitializer.PROD_DURATIONS);
@@ -116,10 +118,11 @@ class ApiClassInitializersTest
         initializer.createClass(xclass);
 
         assertTrue(initializer.isMainWikiOnly());
-        assertEquals(List.of("instanceId", "account", "environment", "domain", "product", "origin", "createdDate"),
+        assertEquals(List.of("instanceId", "account", "environment", "domain", "products", "origin", "createdDate"),
             List.of(xclass.getPropertyNames()));
         assertEquals("api=API|import=Import",
             ((StaticListClass) xclass.get(InstanceClassInitializer.ORIGIN)).getValues());
+        assertTrue(((StaticListClass) xclass.get(InstanceClassInitializer.PRODUCTS)).isMultiSelect());
         // The creation date keeps the platform default format, which includes the time.
         assertEquals("dd/MM/yyyy HH:mm:ss",
             ((DateClass) xclass.get(InstanceClassInitializer.CREATED_DATE)).getDateFormat());

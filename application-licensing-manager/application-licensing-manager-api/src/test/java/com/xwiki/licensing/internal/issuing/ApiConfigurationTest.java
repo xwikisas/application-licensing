@@ -243,7 +243,7 @@ class ApiConfigurationTest
                 instance.setLargeStringValue(InstanceClassInitializer.ACCOUNT, "XWiki.partner");
                 instance.setStringValue(InstanceClassInitializer.ENVIRONMENT, "prod");
                 instance.setStringValue(InstanceClassInitializer.DOMAIN, "wiki.example.com");
-                instance.setStringValue(InstanceClassInitializer.PRODUCT, "bundle");
+                instance.setStringListValue(InstanceClassInitializer.PRODUCTS, List.of("bundle", "extra"));
                 instance.setStringValue(InstanceClassInitializer.ORIGIN, "import");
                 instance.setDateValue(InstanceClassInitializer.CREATED_DATE, created);
             });
@@ -254,7 +254,7 @@ class ApiConfigurationTest
         assertEquals(ACCOUNT, instance.getAccount());
         assertEquals(Environment.PROD, instance.getEnvironment());
         assertEquals("wiki.example.com", instance.getDomain());
-        assertEquals("bundle", instance.getProduct());
+        assertEquals(List.of("bundle", "extra"), instance.getProducts());
         assertEquals(InstanceRecord.Origin.IMPORT, instance.getOrigin());
         assertEquals(created, instance.getCreatedDate());
 

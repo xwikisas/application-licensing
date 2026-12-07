@@ -34,6 +34,7 @@ import org.xwiki.query.Query;
 import org.xwiki.query.QueryException;
 import org.xwiki.query.QueryManager;
 
+import com.xwiki.licensing.LicenseType;
 import com.xwiki.licensing.internal.issuing.LicenseRecordStore.OwnRecordFilter;
 import com.xwiki.licensing.manager.IssuingException;
 
@@ -73,10 +74,10 @@ public class VolumeLimits
     /**
      * The user limits of the unexpired licenses of the account's production instances. A separate query, because a
      * license without a user limit has no {@code maxUserCount} property, and selecting it would leave the license
-     * out.
+     * out. The trials left from before a promotion don't count.
      */
-    private static final String USER_COUNTS_QUERY =
-        "select instance.instanceId, license.maxUserCount " + ACTIVE_LICENSES + " and instance.environment = 'prod'";
+    private static final String USER_COUNTS_QUERY = "select instance.instanceId, license.maxUserCount "
+        + ACTIVE_LICENSES + " and instance.environment = 'prod' and license.type <> 'trial'";
 
     @Inject
     private QueryManager queryManager;
@@ -120,7 +121,8 @@ public class VolumeLimits
 
     /**
      * Checks the volume limits that the issuance would change. Renewing an active instance only counts if it raises
-     * the instance's user limit; renewing an inactive one makes it active again.
+     * the instance's user limit; renewing an inactive one makes it active again; promoting one moves it from the test
+     * instances to the production ones.
      *
      * @param plan the validated and classified request
      * @param now the issue date
@@ -147,8 +149,7 @@ public class VolumeLimits
         VolumeUsage after = before.copy();
         long userCount = getWeight(plan.getMaxUserCount(), getUnlimitedWeight(plan.getPolicy()));
         if (plan.isRenewal()) {
-            InstanceRecord instance = plan.getExistingInstance();
-            after.add(instance.getInstanceId(), instance.getEnvironment(), userCount);
+            after.add(plan.getExistingInstance().getInstanceId(), plan.getEnvironment(), userCount);
         } else {
             for (int i = 0; i < plan.getCount(); i++) {
                 // Placeholder ids: the real ones are generated when the licenses are built.
@@ -218,8 +219,8 @@ public class VolumeLimits
 
     /**
      * Computes the user count of a production instance from its licenses, the way {@link #getUsage(Policy, Date)}
-     * counts it from the store: the largest user limit among the unexpired licenses that have one, or the unlimited
-     * weight when none has one.
+     * counts it from the store: the largest user limit among the unexpired licenses that have one (the trials left from
+     * before a promotion aside), or the unlimited weight when none has one.
      *
      * @param licenses the generated licenses of the instance
      * @param now the current date
@@ -228,7 +229,8 @@ public class VolumeLimits
      */
     static long getUserCount(List<LicenseRecord> licenses, Date now, long unlimited)
     {
-        return licenses.stream().filter(license -> isActive(license, now) && license.getMaxUserCount() != null)
+        return licenses.stream().filter(license -> isActive(license, now) && license.getMaxUserCount() != null
+            && license.getType() != LicenseType.TRIAL)
             .mapToLong(license -> getWeight(license.getMaxUserCount(), unlimited)).max().orElse(unlimited);
     }
 

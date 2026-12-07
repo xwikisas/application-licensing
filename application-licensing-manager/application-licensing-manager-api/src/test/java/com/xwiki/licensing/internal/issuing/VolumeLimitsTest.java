@@ -34,6 +34,7 @@ import org.xwiki.test.junit5.mockito.ComponentTest;
 import org.xwiki.test.junit5.mockito.InjectMockComponents;
 import org.xwiki.test.junit5.mockito.MockComponent;
 
+import com.xwiki.licensing.LicenseType;
 import com.xwiki.licensing.internal.issuing.LicenseRecordStore.OwnRecordFilter;
 import com.xwiki.licensing.manager.IssuingException;
 
@@ -121,8 +122,9 @@ class VolumeLimitsTest
         verify(this.instancesQuery, times(2)).bindValue("now", NOW);
         verify(this.queryManager, times(4)).createQuery(
             contains("license.hasLicense = 1 and license.expirationDate > :now"), eq(Query.XWQL));
-        verify(this.queryManager, times(2)).createQuery(contains("and instance.environment = 'prod'"),
-            eq(Query.XWQL));
+        // The trials left on a promoted instance don't count in its users.
+        verify(this.queryManager, times(2)).createQuery(
+            contains("and instance.environment = 'prod' and license.type <> 'trial'"), eq(Query.XWQL));
         // Not the trials that the store issued to whoever knows the instance id.
         for (OwnRecordFilter own : LicenseRecordStore.getOwnRecordFilters("instance.createdDate")) {
             verify(this.queryManager, times(2)).createQuery(
@@ -266,6 +268,35 @@ class VolumeLimitsTest
     }
 
     @Test
+    void promotingAnInstanceCountsItInProduction() throws Exception
+    {
+        addProdInstances(4);
+        this.instances.add(new Object[] { "t1", "test" });
+        Policy policy = policy().volumeLimits(5, 1, null).build();
+        IssuingPlan plan = newInstances(policy, 1);
+        plan.setExistingInstance(new InstanceRecord("t1", ACCOUNT, Environment.TEST, null, List.of("bundle"),
+            InstanceRecord.Origin.API, new Date(0)));
+
+        List<VolumeAlert> alerts = this.volumeLimits.check(plan, NOW);
+
+        // It moves from the test instances to the production ones.
+        assertEquals(1, alerts.size());
+        assertEquals(VolumeLimit.ACTIVE_PROD_INSTANCES, alerts.get(0).getLimit());
+        assertEquals(5, alerts.get(0).getValue());
+    }
+
+    @Test
+    void userCountLeavesOutTheTrials()
+    {
+        LicenseRecord paid = license(LicenseType.PAID, 50L);
+        LicenseRecord trial = license(LicenseType.TRIAL, 500L);
+
+        assertEquals(50, VolumeLimits.getUserCount(List.of(paid, trial), NOW, 1000));
+        // Only trials: no user limit is known, so the instance counts as unlimited.
+        assertEquals(1000, VolumeLimits.getUserCount(List.of(trial), NOW, 1000));
+    }
+
+    @Test
     void queryFailure() throws Exception
     {
         when(this.userCountsQuery.execute()).thenThrow(new QueryException("failed", null, null));
@@ -302,6 +333,15 @@ class VolumeLimitsTest
         }
     }
 
+    private static LicenseRecord license(LicenseType type, long maxUserCount)
+    {
+        LicenseRecord license = new LicenseRecord();
+        license.setType(type);
+        license.setMaxUserCount(maxUserCount);
+        license.setExpirationDate(new Date(NOW.getTime() + 1000));
+        return license;
+    }
+
     private static Policy.Builder policy()
     {
         return Policy.builder(ACCOUNT);
@@ -321,7 +361,7 @@ class VolumeLimitsTest
     {
         IssuingPlan plan = newInstances(policy, 1);
         plan.setMaxUserCount(userCount);
-        plan.setExistingInstance(new InstanceRecord(instanceId, ACCOUNT, Environment.PROD, null, "bundle",
+        plan.setExistingInstance(new InstanceRecord(instanceId, ACCOUNT, Environment.PROD, null, List.of("bundle"),
             InstanceRecord.Origin.API, new Date(0)));
         return plan;
     }

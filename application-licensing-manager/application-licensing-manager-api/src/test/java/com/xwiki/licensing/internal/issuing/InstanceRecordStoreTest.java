@@ -68,6 +68,8 @@ class InstanceRecordStoreTest
 
     private static final DocumentReference ACCOUNT = new DocumentReference("xwiki", "XWiki", "partner");
 
+    private static final DocumentReference OTHER_ACCOUNT = new DocumentReference("xwiki", "XWiki", "other");
+
     private static final DocumentReference RECORD =
         new DocumentReference("xwiki", List.of("License", "API", "Instances"), INSTANCE_ID);
 
@@ -101,7 +103,7 @@ class InstanceRecordStoreTest
         xclass.addUsersField(InstanceClassInitializer.ACCOUNT, "Account", false);
         xclass.addStaticListField(InstanceClassInitializer.ENVIRONMENT, "Environment", "prod|test");
         xclass.addTextField(InstanceClassInitializer.DOMAIN, "Domain", 60);
-        xclass.addTextField(InstanceClassInitializer.PRODUCT, "Product", 30);
+        xclass.addStaticListField(InstanceClassInitializer.PRODUCTS, "Products", 60, true, false, "", "input", null);
         xclass.addStaticListField(InstanceClassInitializer.ORIGIN, "Origin", "api|import");
         xclass.addDateField(InstanceClassInitializer.CREATED_DATE, "Created", null, 0);
         this.oldcore.getSpyXWiki().saveDocument(classDocument, this.oldcore.getXWikiContext());
@@ -110,7 +112,7 @@ class InstanceRecordStoreTest
     @Test
     void create() throws Exception
     {
-        this.store.create(new InstanceRecord(INSTANCE_ID, ACCOUNT, Environment.TEST, null, "bundle",
+        this.store.create(new InstanceRecord(INSTANCE_ID, ACCOUNT, Environment.TEST, null, List.of("bundle"),
             InstanceRecord.Origin.API, this.created));
 
         XWikiDocument document = getRecord();
@@ -126,30 +128,37 @@ class InstanceRecordStoreTest
         assertEquals("XWiki.partner", object.getStringValue(InstanceClassInitializer.ACCOUNT));
         assertEquals("test", object.getStringValue(InstanceClassInitializer.ENVIRONMENT));
         assertEquals("", object.getStringValue(InstanceClassInitializer.DOMAIN));
-        assertEquals("bundle", object.getStringValue(InstanceClassInitializer.PRODUCT));
+        assertEquals(List.of("bundle"), object.getListValue(InstanceClassInitializer.PRODUCTS));
         assertEquals("api", object.getStringValue(InstanceClassInitializer.ORIGIN));
         assertEquals(this.created, object.getDateValue(InstanceClassInitializer.CREATED_DATE));
 
         // Never overwrite a record.
         InstanceRecord again = new InstanceRecord(INSTANCE_ID, ACCOUNT, Environment.PROD, "wiki.example.com",
-            "bundle", InstanceRecord.Origin.API, this.created);
+            List.of("bundle"), InstanceRecord.Origin.API, this.created);
         assertThrows(XWikiException.class, () -> this.store.create(again));
     }
 
     @Test
-    void updateDomainAndDelete() throws Exception
+    void updateAndDelete() throws Exception
     {
-        this.store.create(new InstanceRecord(INSTANCE_ID, ACCOUNT, Environment.PROD, "old.example.com", "bundle",
-            InstanceRecord.Origin.IMPORT, this.created));
+        this.store.create(new InstanceRecord(INSTANCE_ID, ACCOUNT, Environment.TEST, "old.example.com",
+            List.of("bundle"), InstanceRecord.Origin.IMPORT, this.created));
 
-        this.store.updateDomain(INSTANCE_ID, "new.example.com");
+        // A promotion that adds a product and changes the domain.
+        this.store.update(new InstanceRecord(INSTANCE_ID, OTHER_ACCOUNT, Environment.PROD, "new.example.com",
+            List.of("bundle", "extra"), InstanceRecord.Origin.API, new Date(0)));
 
         XWikiDocument document = getRecord();
-        assertEquals("Domain updated", document.getComment());
+        assertEquals("Instance record updated", document.getComment());
         assertEquals(this.recordAuthor, document.getAuthors().getContentAuthor());
         BaseObject object = document.getXObject(InstanceClassInitializer.CLASS_REFERENCE);
+        assertEquals("prod", object.getStringValue(InstanceClassInitializer.ENVIRONMENT));
         assertEquals("new.example.com", object.getStringValue(InstanceClassInitializer.DOMAIN));
+        assertEquals(List.of("bundle", "extra"), object.getListValue(InstanceClassInitializer.PRODUCTS));
+        // The account, origin and creation date never change.
+        assertEquals("XWiki.partner", object.getStringValue(InstanceClassInitializer.ACCOUNT));
         assertEquals("import", object.getStringValue(InstanceClassInitializer.ORIGIN));
+        assertEquals(this.created, object.getDateValue(InstanceClassInitializer.CREATED_DATE));
 
         this.store.delete(INSTANCE_ID);
         assertTrue(getRecord().isNew());
@@ -159,15 +168,17 @@ class InstanceRecordStoreTest
     }
 
     @Test
-    void updateDomainOfAMissingRecord()
+    void updateAMissingRecord()
     {
-        assertThrows(XWikiException.class, () -> this.store.updateDomain(INSTANCE_ID, "new.example.com"));
+        InstanceRecord instance = new InstanceRecord(INSTANCE_ID, ACCOUNT, Environment.PROD, null,
+            List.of("bundle"), InstanceRecord.Origin.API, this.created);
+        assertThrows(XWikiException.class, () -> this.store.update(instance));
     }
 
     @Test
     void getInstances() throws Exception
     {
-        InstanceRecord first = new InstanceRecord("first", ACCOUNT, Environment.PROD, null, "bundle",
+        InstanceRecord first = new InstanceRecord("first", ACCOUNT, Environment.PROD, null, List.of("bundle"),
             InstanceRecord.Origin.API, this.created);
         when(this.configuration.getInstance("first")).thenReturn(Optional.of(first));
         when(this.configuration.getInstance("deleted")).thenReturn(Optional.empty());
@@ -180,19 +191,25 @@ class InstanceRecordStoreTest
     @Test
     void getInstancesFiltered() throws Exception
     {
+        InstanceRecord both = new InstanceRecord("both", ACCOUNT, Environment.TEST, null, List.of("extra", "bundle"),
+            InstanceRecord.Origin.API, this.created);
+        InstanceRecord other = new InstanceRecord("other", ACCOUNT, Environment.TEST, null, List.of("extra"),
+            InstanceRecord.Origin.API, this.created);
+        when(this.configuration.getInstance("both")).thenReturn(Optional.of(both));
+        when(this.configuration.getInstance("other")).thenReturn(Optional.of(other));
         Query query = mockQuery("select doc.name from Document doc, doc.object(License.Code.API.InstanceClass) "
             + "instance where instance.account in (:accounts) and instance.environment = :environment "
-            + "and instance.product = :product order by doc.creationDate, doc.name", List.of());
+            + "order by doc.creationDate, doc.name", List.of("both", "other"));
         when(query.bindValue("environment", "test")).thenReturn(query);
-        when(query.bindValue("product", "bundle")).thenReturn(query);
 
-        assertEquals(List.of(), this.store.getInstances(ACCOUNT, Environment.TEST, "bundle"));
+        // Any of the products of the instance matches.
+        assertEquals(List.of(both), this.store.getInstances(ACCOUNT, Environment.TEST, "bundle"));
     }
 
     @Test
     void getAllInstances() throws Exception
     {
-        InstanceRecord first = new InstanceRecord("first", ACCOUNT, Environment.PROD, null, "bundle",
+        InstanceRecord first = new InstanceRecord("first", ACCOUNT, Environment.PROD, null, List.of("bundle"),
             InstanceRecord.Origin.IMPORT, this.created);
         when(this.configuration.getInstance("first")).thenReturn(Optional.of(first));
         Query query = mock(Query.class);

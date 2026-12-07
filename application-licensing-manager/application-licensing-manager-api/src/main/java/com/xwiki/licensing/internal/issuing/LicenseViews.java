@@ -182,7 +182,7 @@ public class LicenseViews
         result.setInstanceId(instance.getInstanceId());
         result.setEnvironment(instance.getEnvironment() != null ? instance.getEnvironment().getValue() : null);
         result.setDomain(instance.getDomain());
-        result.setProduct(instance.getProduct());
+        result.setProducts(instance.getProducts());
         result.setLicenses(licenses);
 
         Map<String, LicenseKey> latest = new LinkedHashMap<>();

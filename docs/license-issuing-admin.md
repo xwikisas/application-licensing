@@ -12,7 +12,7 @@ Available since Licensing Application 1.34 (`application-licensing-manager-ui`, 
 |---|---|---|
 | Product | `License.Code.API.Products.<productId>` | The extensions licensed together |
 | Policy | `License.Code.API.Policies.<userName>` | What one account may issue, and its limits |
-| Instance record | `License.API.Instances.<instanceId>` | The account, environment, domain and product of an instance used through the API |
+| Instance record | `License.API.Instances.<instanceId>` | The account, environment, domain and products of an instance used through the API |
 | License record | `License.Data.<licenseId>` | One license, as for the licenses Sales issues (`LicenseDetailsClass`) |
 
 The API creates the license records and the signed licenses exactly like the *Generate License* button: same signing
@@ -59,6 +59,7 @@ Create a page `License.Code.API.Products.<productId>`; the page name is the prod
 | Production expiration limit | none | Production licenses can't end after this date (for example the end of the contract). |
 | Maximum / Default user count per instance | none | The maximum, and the value used when the request has none. `-1` means unlimited. |
 | May choose instance ids | no | Whether the account may send its own instance ids for new instances. |
+| May promote test instances to production | no | Whether a production request for one of the account's test instances promotes it: the instance gets paid licenses counted from the request, with the policy defaults, and becomes a production instance for good. |
 | Maximum batch size | 10 | The number of new instances one request may create. |
 | Licensee modes / Default licensee mode | partner | Who the licenses are issued to: `partner` (the licensee fields below), `customer` (details sent in the request) or `none`. |
 | Licensee first name, last name, email | | The licensee in `partner` mode. |
@@ -112,8 +113,12 @@ Imported instances are counted in the usage like the others, and the account can
 ## Notes
 
 * Customer wikis are not involved: the licenses are checked offline, and nothing changes in the licensor.
-* A test instance gets trial licenses. Its environment can't change to `prod`, because a newer trial license would replace
-  the paid one on the wiki; a staging instance that goes to production gets a new instance id.
+* A test instance gets trial licenses. It can become a production instance only when its policy allows promotions; the
+  paid licenses then replace the trials on the wiki, because they are newer. A production instance never goes back to
+  `test`, because a newer trial license would replace the paid one on the wiki.
+* An instance can hold several products. An account adds one by requesting it for the instance; the import adds the
+  product it is run for to a new instance record only. The instance list, the report and its CSV export show all the
+  products of an instance (separated by spaces in the CSV).
 * Licenses issued through the API appear in `License.Data` like the others, so the existing Sales tools (download,
   *Copy and Extend*) work on them too. `License.Code.LicenseDetailsClass` is unchanged: the API marks its records with an
   extra `License.Code.API.IssuedLicenseClass` object holding the account that requested the license.

@@ -62,9 +62,9 @@ public class OwnerLicensesLiveDataSource implements LiveDataSource
     public static final String ENVIRONMENT = "environment";
 
     /**
-     * The product of the instance.
+     * The products of the instance.
      */
-    public static final String PRODUCT = "product";
+    public static final String PRODUCTS = "products";
 
     /**
      * The domain of the instance.

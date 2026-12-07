@@ -21,10 +21,11 @@ version.
 * Instances: a license is bound to an **instance id**, a UUID that identifies one XWiki deployment (all the nodes of a
   cluster share it). By default the store generates the instance id. An account may send its own ids only when its
   policy allows it.
-* Environments: `prod` instances get **paid** licenses, `test` instances get **trial** licenses. The environment of an
-  instance can't change: a staging instance that goes to production is deployed with a new instance id.
+* Environments: `prod` instances get **paid** licenses, `test` instances get **trial** licenses. A test instance can be
+  promoted to production when the policy allows it (see below); a production instance never goes back to test.
 * Products: a product is a set of extensions licensed together (for example a bundle of apps). One request issues one
-  license per extension of the product.
+  license per extension of the product. An instance can hold several products: a request for another product on an
+  instance the account owns adds it.
 
 | Method | Path | Does |
 |---|---|---|
@@ -58,8 +59,8 @@ curl -u "$ACCOUNT:$PASSWORD" -H 'Content-Type: application/json' \
 
 | Field | Required | Description |
 |---|---|---|
-| `product` | yes | A product the policy allows. |
-| `environment` | yes | `prod` or `test`, if the policy allows it. |
+| `product` | yes | A product the policy allows. For an instance the account owns, another product adds it to the instance. |
+| `environment` | yes | `prod` or `test`, if the policy allows it. For a test instance the account owns, `prod` promotes it, if the policy allows promotions. |
 | `count` | no | The number of new instances, 1 by default, at most the policy's batch size. Not with `instanceId`. |
 | `instanceId` | no | A UUID, in any case (instance ids are stored in lower case, as XWiki writes them). For a new instance, only if the policy allows choosing instance ids. For an instance the account already owns, the request is a renewal (below). |
 | `domain` | no | The domain of the deployment. It is recorded for tracking only; the license doesn't depend on it. |
@@ -80,7 +81,7 @@ The response is `201 Created`, with one entry per instance:
       "instanceId": "1b2b3c4d-...",
       "environment": "prod",
       "domain": "wiki.example.org",
-      "product": "pro-apps",
+      "products": ["pro-apps"],
       "expirationDate": "2027-12-03T10:15:30Z",
       "licenses": [
         {
@@ -135,6 +136,34 @@ taken into account: they don't change the renewal, the keys, the usage or the da
 Instances licensed by Sales before the API can be renewed through the API once XWiki SAS has imported them into the
 account. Until then they are refused with `409 instanceNotImported`.
 
+### Add a product to an instance
+
+Send the `instanceId` of an instance the account owns with another product the policy allows. The instance gets one
+license per extension of that product, counted from now, and the product is added to the instance (`products`). The
+user count, support level and licensee of the current license of the instance are kept, as for a renewal. Later, the
+product is renewed like the others, with the same request.
+
+### Promote a test instance to production
+
+When the policy allows it (`mayPromoteTestInstances`), send the `instanceId` of a test instance the account owns with
+`"environment": "prod"`:
+
+```json
+{"product": "pro-apps", "environment": "prod", "instanceId": "1b2b3c4d-...", "duration": "1y"}
+```
+
+* The instance becomes a production instance, for good: it never goes back to test.
+* Each extension of the product gets a paid license, counted from now: the rest of the trial is not added.
+* The user count, support level and licensee come from the request, or else from the policy defaults, as for a new
+  instance: the values of the trial are not kept.
+* The production limits apply (`maxActiveProdInstances`, `maxTotalUsers`, the production expiration limit), and the
+  instance stops counting as a test instance.
+* On the wiki, the paid license is newer than the trial, so it replaces it. Pass the new `keys` to the deployment.
+* If the instance has several products, promote each one with its own request. Until then, the others keep their
+  trial licenses.
+
+Without the policy flag, and always from production to test, the request is refused with `409 environmentConflict`.
+
 ## List licenses: `GET /licenses`
 
 ```bash
@@ -146,7 +175,7 @@ curl -u "$ACCOUNT:$PASSWORD" \
 |---|---|
 | `instanceId` | Only this instance. |
 | `environment` | Only the instances of this environment (`prod` or `test`). |
-| `product` | Only the instances of this product. |
+| `product` | Only the instances that hold this product. |
 | `activeOnly` | `true` to leave out the expired licenses. `false` by default. |
 
 The response is `200`, with the same form as the issue response: all the licenses of each instance, and in `keys` the
@@ -169,6 +198,7 @@ Returns what the account may issue, and its current usage against its limits:
   "maxUserCount": 1000,
   "defaultUserCount": 100,
   "mayChooseInstanceId": false,
+  "mayPromoteTestInstances": false,
   "maxBatchSize": 10,
   "licenseeModes": ["partner"],
   "defaultLicenseeMode": "partner",
@@ -212,8 +242,7 @@ Errors have a JSON body with a stable `code` and a human readable `message`:
 | 403 | `quotaExceeded` | A volume limit, with `quotaMode` set to `reject`. |
 | 404 | `notFound` | The license doesn't belong to the account. |
 | 409 | `instanceIdTaken` | The instance belongs to another account (only returned to an account that may choose instance ids). |
-| 409 | `environmentConflict` | The instance exists with another environment. |
-| 409 | `productConflict` | The instance exists with another product. |
+| 409 | `environmentConflict` | The instance exists with another environment, and the request is not an allowed promotion (from test to production, with `mayPromoteTestInstances`). |
 | 409 | `instanceNotImported` | The instance was licensed before the API and has to be imported by XWiki SAS first. |
 | 429 | `rateLimited` | The daily limit is reached. The `Retry-After` header gives the time from which the request fits again, as an HTTP date (for example `Fri, 04 Dec 2026 09:27:20 GMT`). |
 | 500 | `internalError` | A store error. Nothing was issued; retry later or contact XWiki SAS. |

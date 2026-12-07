@@ -107,6 +107,11 @@ public class PolicyClassInitializer extends AbstractApiClassInitializer
     public static final String MAY_CHOOSE_INSTANCE_ID = "mayChooseInstanceId";
 
     /**
+     * Whether the account may promote its test instances to production.
+     */
+    public static final String MAY_PROMOTE_TEST_INSTANCES = "mayPromoteTestInstances";
+
+    /**
      * The maximum number of instances in one request.
      */
     public static final String MAX_BATCH_SIZE = "maxBatchSize";
@@ -227,6 +232,7 @@ public class PolicyClassInitializer extends AbstractApiClassInitializer
         xclass.addNumberField(MAX_USER_COUNT, "Maximum user count per instance", 10, LONG);
         xclass.addNumberField(DEFAULT_USER_COUNT, "Default user count per instance", 10, LONG);
         xclass.addBooleanField(MAY_CHOOSE_INSTANCE_ID, "May choose instance ids", YES_NO, false);
+        xclass.addBooleanField(MAY_PROMOTE_TEST_INSTANCES, "May promote test instances to production", YES_NO, false);
         xclass.addNumberField(MAX_BATCH_SIZE, "Maximum batch size", 10, INTEGER);
         addCheckboxListField(xclass, LICENSEE_MODES, "Licensee modes", LICENSEE_MODE_VALUES);
         xclass.addStaticListField(DEFAULT_LICENSEE_MODE, "Default licensee mode", LICENSEE_MODE_VALUES, "partner");

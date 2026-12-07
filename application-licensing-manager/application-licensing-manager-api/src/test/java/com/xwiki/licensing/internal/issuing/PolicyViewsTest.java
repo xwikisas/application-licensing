@@ -50,7 +50,7 @@ class PolicyViewsTest
             .allowedEnvironments(EnumSet.of(Environment.PROD, Environment.TEST))
             .durations(Environment.TEST, List.of("6m", "1y"))
             .prodExpirationLimit(Date.from(Instant.parse("2030-01-01T00:00:00Z"))).userCounts(5000L, 100L)
-            .mayChooseInstanceId(true).maxBatchSize(20)
+            .mayChooseInstanceId(true).mayPromoteTestInstances(true).maxBatchSize(20)
             .licensee(Set.of(Policy.LicenseeMode.CUSTOMER, Policy.LicenseeMode.NONE), Policy.LicenseeMode.NONE,
                 new Policy.Licensee("Partner", "Inc", "partner@example.com"))
             .support(List.of("gold", "silver"), "silver").maxIssuancesPerDay(30).volumeLimits(10, 20, 50000L)
@@ -71,6 +71,7 @@ class PolicyViewsTest
         assertEquals(5000L, view.getMaxUserCount());
         assertEquals(100L, view.getDefaultUserCount());
         assertTrue(view.getMayChooseInstanceId());
+        assertTrue(view.getMayPromoteTestInstances());
         assertEquals(20, view.getMaxBatchSize());
         assertEquals(List.of("customer", "none"), view.getLicenseeModes());
         assertEquals("none", view.getDefaultLicenseeMode());

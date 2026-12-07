@@ -48,6 +48,8 @@ public class PolicyView
 
     private Boolean mayChooseInstanceId;
 
+    private Boolean mayPromoteTestInstances;
+
     private Integer maxBatchSize;
 
     private List<String> licenseeModes;
@@ -196,6 +198,22 @@ public class PolicyView
     public void setMayChooseInstanceId(Boolean mayChooseInstanceId)
     {
         this.mayChooseInstanceId = mayChooseInstanceId;
+    }
+
+    /**
+     * @return whether the account may promote its test instances to production
+     */
+    public Boolean getMayPromoteTestInstances()
+    {
+        return this.mayPromoteTestInstances;
+    }
+
+    /**
+     * @param mayPromoteTestInstances whether the account may promote its test instances to production
+     */
+    public void setMayPromoteTestInstances(Boolean mayPromoteTestInstances)
+    {
+        this.mayPromoteTestInstances = mayPromoteTestInstances;
     }
 
     /**

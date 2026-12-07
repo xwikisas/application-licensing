@@ -60,6 +60,8 @@ public final class IssuingPlan
 
     private boolean inheritSupport;
 
+    private List<String> featureIds;
+
     /**
      * @return the policy of the calling account
      */
@@ -232,7 +234,8 @@ public final class IssuingPlan
     }
 
     /**
-     * @return whether the request renews an instance owned by the account
+     * @return whether the request is for an instance owned by the account: it renews the product, adds it to the
+     *     instance, or promotes the instance to production
      */
     public boolean isRenewal()
     {
@@ -240,12 +243,35 @@ public final class IssuingPlan
     }
 
     /**
-     * @return the features to license on each instance: all the product features for a new instance, the renewed
-     *     ones for a renewal
+     * @return whether the request promotes a test instance to production
+     */
+    public boolean isPromotion()
+    {
+        return isRenewal() && this.existingInstance.getEnvironment() == Environment.TEST
+            && this.environment == Environment.PROD;
+    }
+
+    /**
+     * @return whether the request adds its product to an instance owned by the account
+     */
+    public boolean isNewProduct()
+    {
+        return isRenewal() && !this.existingInstance.hasProduct(this.product.getId());
+    }
+
+    /**
+     * @return the features to license on each instance: all the product features for new instances; for an existing
+     *     instance, the renewed ones plus those without a current license (never licensed there, or licensed for test
+     *     only when the instance is promoted)
      */
     public List<String> getFeatureIds()
     {
-        return isRenewal() ? this.product.getRenewedFeatureIds() : this.product.getFeatureIds();
+        return this.featureIds != null ? this.featureIds : this.product.getFeatureIds();
+    }
+
+    void setFeatureIds(List<String> featureIds)
+    {
+        this.featureIds = featureIds;
     }
 
     /**

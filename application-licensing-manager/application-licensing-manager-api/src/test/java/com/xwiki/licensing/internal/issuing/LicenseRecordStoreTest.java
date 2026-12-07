@@ -375,7 +375,7 @@ class LicenseRecordStoreTest
         when(history.<String>execute()).thenReturn(List.of());
         when(apiTrials.<String>execute()).thenReturn(List.of());
 
-        assertEquals(List.of(), this.store.getGenerated(new InstanceRecord(INSTANCE_ID, null, null, null, null,
+        assertEquals(List.of(), this.store.getGenerated(new InstanceRecord(INSTANCE_ID, null, null, null, List.of(),
             InstanceRecord.Origin.API, null)));
 
         // No history then.
@@ -411,7 +411,7 @@ class LicenseRecordStoreTest
 
     private static InstanceRecord instance()
     {
-        return new InstanceRecord(INSTANCE_ID, null, null, null, null, InstanceRecord.Origin.IMPORT, CREATED);
+        return new InstanceRecord(INSTANCE_ID, null, null, null, List.of(), InstanceRecord.Origin.IMPORT, CREATED);
     }
 
     private Query mockQuery(String statement) throws Exception

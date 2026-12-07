@@ -20,6 +20,7 @@
 package com.xwiki.licensing.internal.issuing;
 
 import java.util.Date;
+import java.util.List;
 
 import org.xwiki.model.reference.DocumentReference;
 
@@ -55,7 +56,7 @@ public class InstanceRecord
 
     private final String domain;
 
-    private final String product;
+    private final List<String> products;
 
     private final Origin origin;
 
@@ -66,18 +67,18 @@ public class InstanceRecord
      * @param account the account owning the instance
      * @param environment the environment of the instance
      * @param domain the domain declared by the client, may be {@code null}
-     * @param product the product licensed on the instance
+     * @param products the products licensed on the instance, in the order they were added
      * @param origin how the record was created
      * @param createdDate when the record was created
      */
     public InstanceRecord(String instanceId, DocumentReference account, Environment environment, String domain,
-        String product, Origin origin, Date createdDate)
+        List<String> products, Origin origin, Date createdDate)
     {
         this.instanceId = instanceId;
         this.account = account;
         this.environment = environment;
         this.domain = domain;
-        this.product = product;
+        this.products = List.copyOf(products);
         this.origin = origin;
         this.createdDate = createdDate;
     }
@@ -99,7 +100,7 @@ public class InstanceRecord
     }
 
     /**
-     * @return the environment of the instance, fixed for its whole life
+     * @return the environment of the instance; only a promotion changes it, from test to production
      */
     public Environment getEnvironment()
     {
@@ -115,11 +116,20 @@ public class InstanceRecord
     }
 
     /**
-     * @return the product licensed on the instance
+     * @return the products licensed on the instance, in the order they were added
      */
-    public String getProduct()
+    public List<String> getProducts()
     {
-        return this.product;
+        return this.products;
+    }
+
+    /**
+     * @param productId a product id
+     * @return whether the product is licensed on the instance
+     */
+    public boolean hasProduct(String productId)
+    {
+        return this.products.contains(productId);
     }
 
     /**

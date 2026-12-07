@@ -51,7 +51,7 @@ import static com.xwiki.licensing.internal.issuing.livedata.OwnerLicensesLiveDat
 import static com.xwiki.licensing.internal.issuing.livedata.OwnerLicensesLiveDataSource.ISSUE_DATE;
 import static com.xwiki.licensing.internal.issuing.livedata.OwnerLicensesLiveDataSource.LICENSE_ID;
 import static com.xwiki.licensing.internal.issuing.livedata.OwnerLicensesLiveDataSource.MAX_USER_COUNT;
-import static com.xwiki.licensing.internal.issuing.livedata.OwnerLicensesLiveDataSource.PRODUCT;
+import static com.xwiki.licensing.internal.issuing.livedata.OwnerLicensesLiveDataSource.PRODUCTS;
 import static com.xwiki.licensing.internal.issuing.livedata.OwnerLicensesLiveDataSource.STATUS;
 import static com.xwiki.licensing.internal.issuing.livedata.OwnerLicensesLiveDataSource.TYPE;
 
@@ -141,7 +141,7 @@ public class OwnerLicenseRows
                 row.put(LICENSE_ID, license.getLicenseId());
                 row.put(INSTANCE_ID, instance.getInstanceId());
                 row.put(ENVIRONMENT, instance.getEnvironment());
-                row.put(PRODUCT, instance.getProduct());
+                row.put(PRODUCTS, String.join(", ", instance.getProducts()));
                 row.put(DOMAIN, instance.getDomain());
                 row.put(FEATURE_ID, license.getFeatureId());
                 row.put(TYPE, license.getType());

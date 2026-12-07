@@ -98,10 +98,10 @@ class LicenseViewsTest
     private LogCaptureExtension logCapture = new LogCaptureExtension(LogLevel.WARN);
 
     private final InstanceRecord prod = new InstanceRecord(PROD_ID, ACCOUNT, Environment.PROD, "wiki.example.com",
-        "bundle", InstanceRecord.Origin.IMPORT, new Date());
+        List.of("bundle"), InstanceRecord.Origin.IMPORT, new Date());
 
     private final InstanceRecord test =
-        new InstanceRecord(TEST_ID, ACCOUNT, null, null, "bundle", InstanceRecord.Origin.API, new Date());
+        new InstanceRecord(TEST_ID, ACCOUNT, null, null, List.of("bundle"), InstanceRecord.Origin.API, new Date());
 
     // The latest issued first, as LicenseRecordStore#getGenerated returns them.
     private final LicenseRecord renewedPro = record("a0000000-0000-4000-8000-000000000003", PROD_ID, PRO, 3, 400);
@@ -133,7 +133,7 @@ class LicenseViewsTest
         assertEquals(PROD_ID, instance.getInstanceId());
         assertEquals("prod", instance.getEnvironment());
         assertEquals("wiki.example.com", instance.getDomain());
-        assertEquals("bundle", instance.getProduct());
+        assertEquals(List.of("bundle"), instance.getProducts());
         assertEquals(3, instance.getLicenses().size());
         // The latest license of each feature.
         assertEquals("KEY3,KEY1", instance.getKeys());

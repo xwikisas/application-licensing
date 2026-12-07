@@ -69,7 +69,8 @@ public class InstanceClassInitializer extends AbstractApiClassInitializer
     public static final String ACCOUNT = "account";
 
     /**
-     * The environment of the instance ({@code prod} or {@code test}), fixed for its whole life.
+     * The environment of the instance ({@code prod} or {@code test}). Only a promotion changes it, from test to
+     * production.
      */
     public static final String ENVIRONMENT = "environment";
 
@@ -79,9 +80,9 @@ public class InstanceClassInitializer extends AbstractApiClassInitializer
     public static final String DOMAIN = "domain";
 
     /**
-     * The product licensed on the instance.
+     * The products licensed on the instance, in the order they were added.
      */
-    public static final String PRODUCT = "product";
+    public static final String PRODUCTS = "products";
 
     /**
      * How the record was created ({@code api} or {@code import}).
@@ -108,7 +109,7 @@ public class InstanceClassInitializer extends AbstractApiClassInitializer
         xclass.addUsersField(ACCOUNT, "Account", false);
         xclass.addStaticListField(ENVIRONMENT, "Environment", ENVIRONMENT_VALUES);
         xclass.addTextField(DOMAIN, "Domain", 60);
-        xclass.addTextField(PRODUCT, "Product", 30);
+        addTextListField(xclass, PRODUCTS, "Products");
         xclass.addStaticListField(ORIGIN, "Origin", "api=API|import=Import");
         xclass.addDateField(CREATED_DATE, "Created", null, 0);
     }

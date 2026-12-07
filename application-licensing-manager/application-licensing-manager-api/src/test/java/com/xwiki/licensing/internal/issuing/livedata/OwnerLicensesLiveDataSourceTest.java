@@ -149,7 +149,7 @@ class OwnerLicensesLiveDataSourceTest
         assertEquals(PRO, pro.get("licenseId"));
         assertEquals(PROD_ID, pro.get("instanceId"));
         assertEquals("prod", pro.get("environment"));
-        assertEquals("bundle", pro.get("product"));
+        assertEquals("bundle, extra", pro.get("products"));
         assertEquals("wiki.example.com", pro.get("domain"));
         assertEquals("com.xwiki.pro:xwiki-pro-ui", pro.get("featureId"));
         assertEquals("PAID", pro.get("type"));
@@ -252,7 +252,7 @@ class OwnerLicensesLiveDataSourceTest
         List<String> ids = this.source.getProperties().get().stream().map(LiveDataPropertyDescriptor::getId)
             .collect(Collectors.toList());
 
-        assertEquals(List.of("licenseId", "instanceId", "environment", "product", "domain", "featureId", "type",
+        assertEquals(List.of("licenseId", "instanceId", "environment", "products", "domain", "featureId", "type",
             "maxUserCount", "issueDate", "expirationDate", "status", "actions"), ids);
     }
 
@@ -341,7 +341,7 @@ class OwnerLicensesLiveDataSourceTest
         InstanceLicenses instance = new InstanceLicenses();
         instance.setInstanceId(instanceId);
         instance.setEnvironment(environment);
-        instance.setProduct("bundle");
+        instance.setProducts(List.of("bundle", "extra"));
         instance.setDomain(domain);
         instance.setLicenses(List.of(licenses));
         return instance;

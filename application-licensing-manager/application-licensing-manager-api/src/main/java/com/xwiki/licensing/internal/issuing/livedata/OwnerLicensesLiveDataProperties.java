@@ -43,7 +43,7 @@ import static com.xwiki.licensing.internal.issuing.livedata.OwnerLicensesLiveDat
 import static com.xwiki.licensing.internal.issuing.livedata.OwnerLicensesLiveDataSource.ISSUE_DATE;
 import static com.xwiki.licensing.internal.issuing.livedata.OwnerLicensesLiveDataSource.LICENSE_ID;
 import static com.xwiki.licensing.internal.issuing.livedata.OwnerLicensesLiveDataSource.MAX_USER_COUNT;
-import static com.xwiki.licensing.internal.issuing.livedata.OwnerLicensesLiveDataSource.PRODUCT;
+import static com.xwiki.licensing.internal.issuing.livedata.OwnerLicensesLiveDataSource.PRODUCTS;
 import static com.xwiki.licensing.internal.issuing.livedata.OwnerLicensesLiveDataSource.STATUS;
 import static com.xwiki.licensing.internal.issuing.livedata.OwnerLicensesLiveDataSource.TYPE;
 
@@ -89,7 +89,7 @@ public class OwnerLicensesLiveDataProperties
             environments.add(option(environment.getValue(), environment.getValue()));
         }
         descriptors.add(list(ENVIRONMENT, "licensing.api.environment", environments));
-        descriptors.add(text(PRODUCT, "licensing.api.product"));
+        descriptors.add(text(PRODUCTS, "licensing.api.products"));
         descriptors.add(text(DOMAIN, "licensing.api.domain"));
         descriptors.add(text(FEATURE_ID, "license.featureId"));
         descriptors.add(text(TYPE, "license.type"));

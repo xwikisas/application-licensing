@@ -209,7 +209,7 @@ class InstanceImporterTest
         assertEquals(ACCOUNT, imported.getAccount());
         assertEquals(Environment.PROD, imported.getEnvironment());
         assertEquals("wiki.example.com", imported.getDomain());
-        assertEquals(PRODUCT, imported.getProduct());
+        assertEquals(List.of(PRODUCT), imported.getProducts());
         assertEquals(InstanceRecord.Origin.IMPORT, imported.getOrigin());
         assertEquals(Environment.TEST, captor.getAllValues().get(1).getEnvironment());
         assertEquals("Failed to import the instance [" + id(3) + "].", this.logCapture.getMessage(0));
@@ -303,8 +303,8 @@ class InstanceImporterTest
 
     private static InstanceRecord instance(int instance, DocumentReference account)
     {
-        return new InstanceRecord(id(instance), account, Environment.PROD, null, PRODUCT, InstanceRecord.Origin.API,
-            new Date());
+        return new InstanceRecord(id(instance), account, Environment.PROD, null, List.of(PRODUCT),
+            InstanceRecord.Origin.API, new Date());
     }
 
     private static String id(int instance)

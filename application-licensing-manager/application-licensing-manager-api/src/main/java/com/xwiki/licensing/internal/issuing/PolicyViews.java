@@ -61,6 +61,7 @@ public final class PolicyViews
         view.setMaxUserCount(policy.getMaxUserCount());
         view.setDefaultUserCount(policy.getDefaultUserCount());
         view.setMayChooseInstanceId(policy.mayChooseInstanceId());
+        view.setMayPromoteTestInstances(policy.mayPromoteTestInstances());
         view.setMaxBatchSize(policy.getMaxBatchSize());
         view.setLicenseeModes(toValues(policy.getLicenseeModes()));
         view.setDefaultLicenseeMode(toValue(policy.getDefaultLicenseeMode()));

@@ -100,7 +100,7 @@ public final class IssuingErrors
     public static final String ENVIRONMENT_CONFLICT = "environmentConflict";
 
     /**
-     * The instance is licensed for another product.
+     * The licenses of an imported instance don't cover the product it is imported for.
      */
     public static final String PRODUCT_CONFLICT = "productConflict";
 

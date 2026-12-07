@@ -58,7 +58,10 @@ class IssuanceWriterTest
     private static final DocumentReference ACCOUNT = new DocumentReference("xwiki", "XWiki", "partner");
 
     private static final InstanceRecord INSTANCE = new InstanceRecord("instance1", ACCOUNT, Environment.PROD, null,
-        "bundle", InstanceRecord.Origin.API, new Date());
+        List.of("bundle"), InstanceRecord.Origin.API, new Date());
+
+    private static final InstanceRecord CHANGED = new InstanceRecord("instance1", ACCOUNT, Environment.PROD,
+        "new.example.com", List.of("bundle", "extra"), InstanceRecord.Origin.API, new Date());
 
     @InjectMockComponents
     private IssuanceWriter writer;
@@ -82,24 +85,24 @@ class IssuanceWriterTest
     @Test
     void write() throws Exception
     {
-        this.writer.write(List.of(INSTANCE), List.of(this.first, this.second), null, null);
+        this.writer.write(List.of(INSTANCE), List.of(this.first, this.second), null);
 
         verify(this.instanceRecordStore).create(INSTANCE);
         verify(this.generatedLicenseStore).store(this.first.getSignedLicense());
         verify(this.licenseRecordStore).create(this.first.getRecord());
         verify(this.generatedLicenseStore).store(this.second.getSignedLicense());
         verify(this.licenseRecordStore).create(this.second.getRecord());
-        verify(this.instanceRecordStore, never()).updateDomain(anyString(), anyString());
+        verify(this.instanceRecordStore, never()).update(any());
         verify(this.licenseRecordStore, never()).delete(anyString());
     }
 
     @Test
-    void writeRenewalWithANewDomain() throws Exception
+    void writeRenewalThatChangesTheInstance() throws Exception
     {
-        this.writer.write(List.of(), List.of(this.first), "instance1", "new.example.com");
+        this.writer.write(List.of(), List.of(this.first), CHANGED);
 
         verify(this.licenseRecordStore).create(this.first.getRecord());
-        verify(this.instanceRecordStore).updateDomain("instance1", "new.example.com");
+        verify(this.instanceRecordStore).update(CHANGED);
     }
 
     @Test
@@ -108,7 +111,7 @@ class IssuanceWriterTest
         doThrow(new XWikiException()).when(this.licenseRecordStore).create(this.second.getRecord());
 
         IssuingException exception = assertThrows(IssuingException.class,
-            () -> this.writer.write(List.of(INSTANCE), List.of(this.first, this.second), null, null));
+            () -> this.writer.write(List.of(INSTANCE), List.of(this.first, this.second), null));
 
         assertEquals(500, exception.getStatus());
         // Everything written is deleted.
@@ -120,13 +123,12 @@ class IssuanceWriterTest
     }
 
     @Test
-    void rollbackOnADomainFailureContinuesAfterAnUndoFailure() throws Exception
+    void rollbackOnAnInstanceUpdateFailureContinuesAfterAnUndoFailure() throws Exception
     {
-        doThrow(new XWikiException()).when(this.instanceRecordStore).updateDomain("instance1", "new.example.com");
+        doThrow(new XWikiException()).when(this.instanceRecordStore).update(CHANGED);
         doThrow(new XWikiException()).when(this.licenseRecordStore).delete("license1");
 
-        assertThrows(IssuingException.class,
-            () -> this.writer.write(List.of(), List.of(this.first), "instance1", "new.example.com"));
+        assertThrows(IssuingException.class, () -> this.writer.write(List.of(), List.of(this.first), CHANGED));
 
         verify(this.generatedLicenseStore).delete(this.first.getSignedLicense().getId());
         assertEquals("Failed to undo a write of a failed license issuance.", this.logCapture.getMessage(0));
@@ -138,7 +140,7 @@ class IssuanceWriterTest
         doThrow(new IOException()).when(this.generatedLicenseStore).store(this.first.getSignedLicense());
 
         assertThrows(IssuingException.class,
-            () -> this.writer.write(List.of(INSTANCE), List.of(this.first), null, null));
+            () -> this.writer.write(List.of(INSTANCE), List.of(this.first), null));
 
         verify(this.instanceRecordStore).delete("instance1");
         verify(this.licenseRecordStore, never()).create(any());

@@ -19,6 +19,7 @@
  */
 package com.xwiki.licensing.internal.issuing;
 
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -34,6 +35,7 @@ import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.query.QueryException;
 
 import com.xpn.xwiki.XWikiException;
+import com.xwiki.licensing.LicenseType;
 import com.xwiki.licensing.manager.IssuingException;
 import com.xwiki.licensing.manager.rest.model.IssueRequest;
 
@@ -144,16 +146,17 @@ public class PolicyValidator
     }
 
     /**
-     * Classifies the instance sent by the client (spec 3.5): a renewal of an instance owned by the account, or a new
-     * instance. Called under the account lock, since it depends on the stored records.
+     * Classifies the instance sent by the client (spec 3.5): an instance owned by the account (a renewal, which may
+     * add the product to the instance or promote it to production), or a new instance. Called under the account lock,
+     * since it depends on the stored records.
      *
      * @param plan the validated request
      * @param account the calling account
      * @throws IssuingException if the instance belongs to another account (409 {@code instanceIdTaken}, or 403
      *     {@code instanceIdNotAllowed}, as for an unknown instance, if the account may not choose instance ids), is
-     *     used for the other environment (409 {@code environmentConflict}) or another product (409
-     *     {@code productConflict}), if the account may not choose a new instance id (403 {@code instanceIdNotAllowed}),
-     *     or if the instance was licensed before the API and isn't imported (409 {@code instanceNotImported})
+     *     used for the other environment and the request isn't an allowed promotion (409 {@code environmentConflict}),
+     *     if the account may not choose a new instance id (403 {@code instanceIdNotAllowed}), or if the instance was
+     *     licensed before the API and isn't imported (409 {@code instanceNotImported})
      */
     public void checkInstance(IssuingPlan plan, DocumentReference account) throws IssuingException
     {
@@ -167,6 +170,7 @@ public class PolicyValidator
             if (instance.isPresent()) {
                 checkRenewal(plan, instance.get(), account);
                 plan.setExistingInstance(instance.get());
+                plan.setFeatureIds(getRenewalFeatureIds(plan));
             } else {
                 checkNewInstance(plan);
                 plan.setExistingInstance(null);
@@ -190,21 +194,46 @@ public class PolicyValidator
                 String.format("The instance [%s] is used by another account.", instance.getInstanceId()));
         }
         if (instance.getEnvironment() != plan.getEnvironment()) {
-            throw conflict(IssuingErrors.ENVIRONMENT_CONFLICT,
-                String.format("The instance [%s] is a [%s] instance, and its environment can't change.",
-                    instance.getInstanceId(), instance.getEnvironment() != null
-                        ? instance.getEnvironment().getValue() : null));
+            // Only a test instance can change, to production: the reverse would let a newer trial license replace the
+            // paid one on the wiki.
+            if (instance.getEnvironment() != Environment.TEST) {
+                throw conflict(IssuingErrors.ENVIRONMENT_CONFLICT, String.format(
+                    "The instance [%s] is a [%s] instance, and its environment can't change.", instance.getInstanceId(),
+                    instance.getEnvironment() != null ? instance.getEnvironment().getValue() : null));
+            }
+            if (!plan.getPolicy().mayPromoteTestInstances()) {
+                throw conflict(IssuingErrors.ENVIRONMENT_CONFLICT, String.format(
+                    "The instance [%s] is a [test] instance, and the policy doesn't allow promoting it to [prod].",
+                    instance.getInstanceId()));
+            }
         }
-        if (!plan.getProduct().getId().equals(instance.getProduct())) {
-            throw conflict(IssuingErrors.PRODUCT_CONFLICT, String.format("The instance [%s] is licensed for [%s].",
-                instance.getInstanceId(), instance.getProduct()));
+    }
+
+    /**
+     * A renewal issues the renewed features of the product, plus every feature without a current license on the
+     * instance: a feature never licensed there (the product is added to the instance), or licensed for test only when
+     * a paid license is issued (the instance is promoted, see {@link LicenseRecord#countsAsCurrentFor}).
+     */
+    private List<String> getRenewalFeatureIds(IssuingPlan plan) throws XWikiException, QueryException
+    {
+        Product product = plan.getProduct();
+        LicenseType type = plan.getEnvironment().getLicenseType();
+        List<String> featureIds = new ArrayList<>();
+        for (String featureId : product.getFeatureIds()) {
+            if (product.getRenewedFeatureIds().contains(featureId) || this.licenseRecordStore
+                .getLatest(plan.getExistingInstance(), featureId).filter(current -> current.countsAsCurrentFor(type))
+                .isEmpty())
+            {
+                featureIds.add(featureId);
+            }
         }
+        return featureIds;
     }
 
     /**
      * A renewal keeps the user count, support level and licensee of the current license of the instance when the
      * request leaves them out, unless the policy doesn't allow them anymore: the policy defaults are used then, as for
-     * a new instance.
+     * a new instance. A trial doesn't count when a paid license is issued, so a promotion doesn't keep its values.
      */
     private void inheritFromCurrentLicense(IssuingPlan plan) throws IssuingException, XWikiException, QueryException
     {
@@ -230,8 +259,9 @@ public class PolicyValidator
         if (!plan.isRenewal()) {
             return null;
         }
-        List<LicenseRecord> records = this.licenseRecordStore.getGenerated(plan.getExistingInstance());
-        return records.isEmpty() ? null : records.get(0);
+        LicenseType type = plan.getEnvironment().getLicenseType();
+        return this.licenseRecordStore.getGenerated(plan.getExistingInstance()).stream()
+            .filter(licenseRecord -> licenseRecord.countsAsCurrentFor(type)).findFirst().orElse(null);
     }
 
     private static Policy.Licensee getLicensee(Policy policy, LicenseRecord current) throws IssuingException

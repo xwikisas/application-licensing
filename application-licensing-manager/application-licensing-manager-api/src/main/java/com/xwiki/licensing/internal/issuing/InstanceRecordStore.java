@@ -53,7 +53,7 @@ import static com.xwiki.licensing.internal.issuing.model.InstanceClassInitialize
 import static com.xwiki.licensing.internal.issuing.model.InstanceClassInitializer.INSTANCES_SPACE;
 import static com.xwiki.licensing.internal.issuing.model.InstanceClassInitializer.INSTANCE_ID;
 import static com.xwiki.licensing.internal.issuing.model.InstanceClassInitializer.ORIGIN;
-import static com.xwiki.licensing.internal.issuing.model.InstanceClassInitializer.PRODUCT;
+import static com.xwiki.licensing.internal.issuing.model.InstanceClassInitializer.PRODUCTS;
 
 /**
  * Writes and lists the instance records ({@code License.API.Instances.<instanceId>}). They are read one by one with
@@ -106,32 +106,38 @@ public class InstanceRecordStore
         BaseObject object = document.newXObject(CLASS_REFERENCE, xcontext);
         object.set(INSTANCE_ID, instance.getInstanceId(), xcontext);
         object.set(ACCOUNT, serializeAccount(instance.getAccount()), xcontext);
-        object.set(ENVIRONMENT, instance.getEnvironment().getValue(), xcontext);
-        object.set(DOMAIN, StringUtils.defaultString(instance.getDomain()), xcontext);
-        object.set(PRODUCT, instance.getProduct(), xcontext);
         object.set(ORIGIN, instance.getOrigin().name().toLowerCase(Locale.ROOT), xcontext);
         object.set(CREATED_DATE, instance.getCreatedDate(), xcontext);
+        setChangeableValues(object, instance, xcontext);
         save(document, "Instance record created", xcontext);
     }
 
     /**
-     * Changes the domain of an instance record.
+     * Changes the values of an instance record that a later request may change: the environment (a promotion), the
+     * domain and the products. The account, the origin and the creation date never change.
      *
-     * @param instanceId the instance id
-     * @param domain the new domain
-     * @throws XWikiException if the record can't be saved
+     * @param instance the new values of the record
+     * @throws XWikiException if the record doesn't exist or can't be saved
      */
-    public void updateDomain(String instanceId, String domain) throws XWikiException
+    public void update(InstanceRecord instance) throws XWikiException
     {
         XWikiContext xcontext = this.contextProvider.get();
-        XWikiDocument document = xcontext.getWiki().getDocument(getReference(instanceId), xcontext).clone();
+        XWikiDocument document =
+            xcontext.getWiki().getDocument(getReference(instance.getInstanceId()), xcontext).clone();
         BaseObject object = document.getXObject(CLASS_REFERENCE);
         if (object == null) {
             throw new XWikiException(XWikiException.MODULE_XWIKI_STORE, XWikiException.ERROR_XWIKI_UNKNOWN,
                 String.format("The instance record [%s] doesn't exist.", document.getDocumentReference()));
         }
-        object.set(DOMAIN, domain, xcontext);
-        save(document, "Domain updated", xcontext);
+        setChangeableValues(object, instance, xcontext);
+        save(document, "Instance record updated", xcontext);
+    }
+
+    private static void setChangeableValues(BaseObject object, InstanceRecord instance, XWikiContext xcontext)
+    {
+        object.set(ENVIRONMENT, instance.getEnvironment().getValue(), xcontext);
+        object.set(DOMAIN, StringUtils.defaultString(instance.getDomain()), xcontext);
+        object.set(PRODUCTS, instance.getProducts(), xcontext);
     }
 
     /**
@@ -152,7 +158,7 @@ public class InstanceRecordStore
     /**
      * @param account an account
      * @param environment only the instances of this environment, or {@code null}
-     * @param product only the instances of this product, or {@code null}
+     * @param product only the instances licensed for this product (among others), or {@code null}
      * @return the records of the instances owned by the account, oldest first
      * @throws XWikiException if a record can't be read
      * @throws QueryException if the query fails
@@ -165,9 +171,6 @@ public class InstanceRecordStore
         if (environment != null) {
             statement.append(" and instance.environment = :environment");
         }
-        if (product != null) {
-            statement.append(" and instance.product = :product");
-        }
         statement.append(" order by doc.creationDate, doc.name");
         Query query = this.queryManager.createQuery(statement.toString(), Query.XWQL)
             .setWiki(this.configuration.getMainWiki().getName())
@@ -175,11 +178,13 @@ public class InstanceRecordStore
         if (environment != null) {
             query.bindValue(ENVIRONMENT, environment.getValue());
         }
-        if (product != null) {
-            query.bindValue(PRODUCT, product);
-        }
 
-        return read(query.execute());
+        List<InstanceRecord> instances = read(query.execute());
+        // Filtered here, since the products are a list stored in one property.
+        if (product != null) {
+            instances.removeIf(instance -> !instance.hasProduct(product));
+        }
+        return instances;
     }
 
     /**

@@ -35,7 +35,8 @@ import com.xwiki.licensing.manager.IssuingException;
 
 /**
  * Writes the result of an issuance: the new instance records, the signed license files and the license records, and
- * then the new domain of a renewed instance. All or nothing: on a failure, what was written is deleted (spec 4.5).
+ * then the changes of a renewed instance (environment, domain, products). All or nothing: on a failure, what was
+ * written is deleted (spec 4.5).
  *
  * @version $Id$
  * @since 1.34
@@ -68,12 +69,11 @@ public class IssuanceWriter
     /**
      * @param newInstances the instance records to create
      * @param licenses the licenses to store
-     * @param renewedInstance the renewed instance whose domain changes, or {@code null}
-     * @param domain the new domain of the renewed instance
+     * @param changedInstance the new values of a renewed instance whose record changes, or {@code null}
      * @throws IssuingException 500 if something can't be written, after deleting what was written
      */
-    public void write(List<InstanceRecord> newInstances, List<PendingLicense> licenses, String renewedInstance,
-        String domain) throws IssuingException
+    public void write(List<InstanceRecord> newInstances, List<PendingLicense> licenses,
+        InstanceRecord changedInstance) throws IssuingException
     {
         Deque<Undo> written = new ArrayDeque<>();
         try {
@@ -87,9 +87,9 @@ public class IssuanceWriter
                 this.licenseRecordStore.create(license.getRecord());
                 written.push(() -> this.licenseRecordStore.delete(license.getRecord().getLicenseId()));
             }
-            if (renewedInstance != null) {
+            if (changedInstance != null) {
                 // Last, since it can't be undone.
-                this.instanceRecordStore.updateDomain(renewedInstance, domain);
+                this.instanceRecordStore.update(changedInstance);
             }
         } catch (XWikiException | IOException | RuntimeException e) {
             rollback(written);

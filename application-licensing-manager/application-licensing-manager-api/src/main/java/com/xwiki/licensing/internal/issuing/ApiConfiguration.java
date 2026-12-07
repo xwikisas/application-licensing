@@ -71,6 +71,7 @@ import static com.xwiki.licensing.internal.issuing.model.PolicyClassInitializer.
 import static com.xwiki.licensing.internal.issuing.model.PolicyClassInitializer.MAX_TOTAL_USERS;
 import static com.xwiki.licensing.internal.issuing.model.PolicyClassInitializer.MAX_USER_COUNT;
 import static com.xwiki.licensing.internal.issuing.model.PolicyClassInitializer.MAY_CHOOSE_INSTANCE_ID;
+import static com.xwiki.licensing.internal.issuing.model.PolicyClassInitializer.MAY_PROMOTE_TEST_INSTANCES;
 import static com.xwiki.licensing.internal.issuing.model.PolicyClassInitializer.PRODUCTS;
 import static com.xwiki.licensing.internal.issuing.model.PolicyClassInitializer.PROD_DURATIONS;
 import static com.xwiki.licensing.internal.issuing.model.PolicyClassInitializer.PROD_EXPIRATION_LIMIT;
@@ -157,6 +158,7 @@ public class ApiConfiguration
             .prodExpirationLimit(policy.getDateValue(PROD_EXPIRATION_LIMIT))
             .userCounts(getLong(policy, MAX_USER_COUNT), getLong(policy, DEFAULT_USER_COUNT))
             .mayChooseInstanceId(Boolean.TRUE.equals(getBoolean(policy, MAY_CHOOSE_INSTANCE_ID)))
+            .mayPromoteTestInstances(Boolean.TRUE.equals(getBoolean(policy, MAY_PROMOTE_TEST_INSTANCES)))
             .maxBatchSize(getInteger(policy, MAX_BATCH_SIZE))
             .licensee(getEnums(policy, LICENSEE_MODES, Policy.LicenseeMode.class),
                 getEnum(policy, DEFAULT_LICENSEE_MODE, Policy.LicenseeMode.class),
@@ -209,7 +211,7 @@ public class ApiConfiguration
             resolveUser(instance.getStringValue(InstanceClassInitializer.ACCOUNT)),
             Environment.fromValue(instance.getStringValue(InstanceClassInitializer.ENVIRONMENT)).orElse(null),
             getString(instance, InstanceClassInitializer.DOMAIN),
-            getString(instance, InstanceClassInitializer.PRODUCT),
+            getList(instance, InstanceClassInitializer.PRODUCTS),
             getEnum(instance, InstanceClassInitializer.ORIGIN, InstanceRecord.Origin.class),
             instance.getDateValue(InstanceClassInitializer.CREATED_DATE)));
     }

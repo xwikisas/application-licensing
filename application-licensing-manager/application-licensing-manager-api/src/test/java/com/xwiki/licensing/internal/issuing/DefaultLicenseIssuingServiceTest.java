@@ -52,6 +52,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -131,7 +132,7 @@ class DefaultLicenseIssuingServiceTest
         assertNotEquals(first.getInstanceId(), second.getInstanceId());
         assertEquals("prod", first.getEnvironment());
         assertEquals("wiki.example.com", first.getDomain());
-        assertEquals("bundle", first.getProduct());
+        assertEquals(List.of("bundle"), first.getProducts());
         assertEquals(List.of(PRO, INJECTOR), List.of(first.getLicenses().get(0).getFeatureId(),
             first.getLicenses().get(1).getFeatureId()));
         assertEquals("KEY-" + PRO + ",KEY-" + INJECTOR, first.getKeys());
@@ -149,7 +150,7 @@ class DefaultLicenseIssuingServiceTest
             && instances.get(0).getCreatedDate().equals(instances.get(1).getCreatedDate())),
             argThat(licenses -> licenses.size() == 4
                 && licenses.stream().map(license -> license.getRecord().getIssueDate()).distinct().count() == 1),
-            isNull(), eq("wiki.example.com"));
+            isNull());
     }
 
     @Test
@@ -166,27 +167,60 @@ class DefaultLicenseIssuingServiceTest
     void renewal() throws Exception
     {
         this.plan.setInstanceId(INSTANCE_ID);
-        this.plan.setExistingInstance(new InstanceRecord(INSTANCE_ID, ACCOUNT, Environment.PROD, "old.example.com",
-            "bundle", InstanceRecord.Origin.IMPORT, new Date(0)));
+        InstanceRecord existing = new InstanceRecord(INSTANCE_ID, ACCOUNT, Environment.PROD, "old.example.com",
+            List.of("bundle"), InstanceRecord.Origin.IMPORT, new Date(0));
+        this.plan.setExistingInstance(existing);
+        // As the validator resolves them: the renewed features.
+        this.plan.setFeatureIds(List.of(PRO));
 
         IssueResponse response = this.service.issue(ACCOUNT, this.request);
 
         InstanceLicenses instance = response.getInstances().get(0);
         assertEquals(INSTANCE_ID, instance.getInstanceId());
-        // Only the renewed features.
         assertEquals(1, instance.getLicenses().size());
         assertEquals(PRO, instance.getLicenses().get(0).getFeatureId());
-        // The new domain is returned and saved.
+        // The new domain is returned and saved; the rest of the record is unchanged.
         assertEquals("wiki.example.com", instance.getDomain());
-        verify(this.writer).write(eq(List.of()), argThat(licenses -> licenses.size() == 1), eq(INSTANCE_ID),
-            eq("wiki.example.com"));
+        verify(this.writer).write(eq(List.of()), argThat(licenses -> licenses.size() == 1),
+            argThat(changed -> changed.getInstanceId().equals(INSTANCE_ID)
+                && changed.getDomain().equals("wiki.example.com") && changed.getEnvironment() == Environment.PROD
+                && changed.getProducts().equals(List.of("bundle")) && changed.getAccount().equals(ACCOUNT)
+                && changed.getOrigin() == InstanceRecord.Origin.IMPORT
+                && changed.getCreatedDate().equals(existing.getCreatedDate())));
+    }
+
+    @Test
+    void renewalThatAddsTheProduct() throws Exception
+    {
+        this.plan.setExistingInstance(new InstanceRecord(INSTANCE_ID, ACCOUNT, Environment.PROD, "wiki.example.com",
+            List.of("other"), InstanceRecord.Origin.API, new Date(0)));
+
+        IssueResponse response = this.service.issue(ACCOUNT, this.request);
+
+        assertEquals(List.of("other", "bundle"), response.getInstances().get(0).getProducts());
+        verify(this.writer).write(eq(List.of()), argThat(licenses -> licenses.size() == 2),
+            argThat(changed -> changed.getProducts().equals(List.of("other", "bundle"))));
+    }
+
+    @Test
+    void promotion() throws Exception
+    {
+        this.plan.setExistingInstance(new InstanceRecord(INSTANCE_ID, ACCOUNT, Environment.TEST, "wiki.example.com",
+            List.of("bundle"), InstanceRecord.Origin.API, new Date(0)));
+
+        IssueResponse response = this.service.issue(ACCOUNT, this.request);
+
+        assertEquals("prod", response.getInstances().get(0).getEnvironment());
+        verify(this.writer).write(eq(List.of()), argThat(licenses -> licenses.size() == 2),
+            argThat(changed -> changed.getEnvironment() == Environment.PROD
+                && changed.getProducts().equals(List.of("bundle"))));
     }
 
     @Test
     void renewalWithoutANewDomain() throws Exception
     {
         this.plan.setExistingInstance(new InstanceRecord(INSTANCE_ID, ACCOUNT, Environment.PROD, "old.example.com",
-            "bundle", InstanceRecord.Origin.API, new Date(0)));
+            List.of("bundle"), InstanceRecord.Origin.API, new Date(0)));
         this.plan.setDomain(null);
 
         assertEquals("old.example.com", this.service.issue(ACCOUNT, this.request).getInstances().get(0).getDomain());
@@ -194,7 +228,8 @@ class DefaultLicenseIssuingServiceTest
         this.plan.setDomain("old.example.com");
         this.service.issue(ACCOUNT, this.request);
 
-        verify(this.writer, never()).write(any(), any(), eq(INSTANCE_ID), any());
+        // Nothing changes on the record.
+        verify(this.writer, times(2)).write(any(), any(), isNull());
     }
 
     @Test
@@ -208,7 +243,7 @@ class DefaultLicenseIssuingServiceTest
 
         assertEquals(60L, exception.getRetryAfter());
         verify(this.licenseFactory, never()).create(any(), any(), any(), any());
-        verify(this.writer, never()).write(any(), any(), any(), any());
+        verify(this.writer, never()).write(any(), any(), any());
     }
 
     @Test
@@ -227,7 +262,7 @@ class DefaultLicenseIssuingServiceTest
     {
         when(this.volumeLimits.check(eq(this.plan), any(Date.class)))
             .thenReturn(List.of(new VolumeAlert(VolumeLimit.TOTAL_USERS, 100, 10, 10)));
-        doThrow(IssuingErrors.internal("failed", null)).when(this.writer).write(any(), any(), any(), any());
+        doThrow(IssuingErrors.internal("failed", null)).when(this.writer).write(any(), any(), any());
 
         assertThrows(IssuingException.class, () -> this.service.issue(ACCOUNT, this.request));
 
@@ -244,7 +279,7 @@ class DefaultLicenseIssuingServiceTest
             assertThrows(IssuingException.class, () -> this.service.issue(ACCOUNT, this.request)).getCode());
 
         verify(this.licenseFactory, never()).create(any(), any(), any(), any());
-        verify(this.writer, never()).write(any(), any(), any(), any());
+        verify(this.writer, never()).write(any(), any(), any());
     }
 
     @Test

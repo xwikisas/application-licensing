@@ -110,8 +110,10 @@ public class LicenseFactory
 
     /**
      * New instance: issue date plus the duration. Renewal: the later of the issue date and the current expiration
-     * date of the feature, plus the duration, so that renewing early loses no days. Production licenses never expire
-     * after the policy's production expiration limit.
+     * date of the feature, plus the duration, so that renewing early loses no days. A trial doesn't count when a paid
+     * license is issued (see {@link LicenseRecord#countsAsCurrentFor}), so the paid license of a promoted instance
+     * doesn't add the rest of its trial. Production licenses never expire after the policy's production expiration
+     * limit.
      */
     private Date getExpirationDate(IssuingPlan plan, String instanceId, String featureId, Date issueDate)
         throws IssuingException
@@ -121,8 +123,8 @@ public class LicenseFactory
             try {
                 Optional<LicenseRecord> current =
                     this.licenseRecordStore.getLatest(plan.getExistingInstance(), featureId);
-                if (current.isPresent() && current.get().getExpirationDate() != null
-                    && current.get().getExpirationDate().after(start)) {
+                if (current.isPresent() && current.get().countsAsCurrentFor(plan.getEnvironment().getLicenseType())
+                    && current.get().getExpirationDate() != null && current.get().getExpirationDate().after(start)) {
                     start = current.get().getExpirationDate();
                 }
             } catch (XWikiException | QueryException e) {

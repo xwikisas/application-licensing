@@ -102,7 +102,8 @@ public class DefaultLicenseIssuingService implements LicenseIssuingService
         List<InstanceRecord> newInstances = new ArrayList<>();
         List<PendingLicense> pendingLicenses = new ArrayList<>();
         List<InstanceLicenses> instances = new ArrayList<>();
-        for (InstanceRecord instance : getInstances(account, plan, issueDate)) {
+        List<InstanceRecord> records = getInstances(account, plan, issueDate);
+        for (InstanceRecord instance : records) {
             if (!plan.isRenewal()) {
                 newInstances.add(instance);
             }
@@ -116,38 +117,49 @@ public class DefaultLicenseIssuingService implements LicenseIssuingService
             instances.add(LicenseViews.toInstanceLicenses(instance, licenses));
         }
 
-        this.writer.write(newInstances, pendingLicenses, getRenewedInstanceWithNewDomain(plan), plan.getDomain());
+        this.writer.write(newInstances, pendingLicenses, plan.isRenewal() ? getChangedInstance(plan, records.get(0))
+            : null);
 
         IssueResponse response = new IssueResponse();
         response.setInstances(instances);
         return response;
     }
 
+    /**
+     * @return the new instances, or the renewed instance with its new values: the environment of the request (it
+     *     differs on a promotion), the domain of the request if it has one, and the product of the request added
+     */
     private List<InstanceRecord> getInstances(DocumentReference account, IssuingPlan plan, Date issueDate)
     {
         if (plan.isRenewal()) {
             InstanceRecord existing = plan.getExistingInstance();
             String domain = plan.getDomain() != null ? plan.getDomain() : existing.getDomain();
-            return List.of(new InstanceRecord(existing.getInstanceId(), existing.getAccount(),
-                existing.getEnvironment(), domain, existing.getProduct(), existing.getOrigin(),
-                existing.getCreatedDate()));
+            List<String> products = new ArrayList<>(existing.getProducts());
+            if (plan.isNewProduct()) {
+                products.add(plan.getProduct().getId());
+            }
+            return List.of(new InstanceRecord(existing.getInstanceId(), existing.getAccount(), plan.getEnvironment(),
+                domain, products, existing.getOrigin(), existing.getCreatedDate()));
         }
         List<InstanceRecord> instances = new ArrayList<>();
         for (int i = 0; i < plan.getCount(); i++) {
             String instanceId = plan.getInstanceId() != null ? plan.getInstanceId() : UUID.randomUUID().toString();
             instances.add(new InstanceRecord(instanceId, account, plan.getEnvironment(), plan.getDomain(),
-                plan.getProduct().getId(), InstanceRecord.Origin.API, issueDate));
+                List.of(plan.getProduct().getId()), InstanceRecord.Origin.API, issueDate));
         }
         return instances;
     }
 
-    private static String getRenewedInstanceWithNewDomain(IssuingPlan plan)
+    /**
+     * @return the renewed instance with its new values if they differ from the stored ones, {@code null} otherwise
+     */
+    private static InstanceRecord getChangedInstance(IssuingPlan plan, InstanceRecord renewed)
     {
-        if (plan.isRenewal() && plan.getDomain() != null
-            && !Objects.equals(plan.getDomain(), plan.getExistingInstance().getDomain())) {
-            return plan.getExistingInstance().getInstanceId();
-        }
-        return null;
+        InstanceRecord existing = plan.getExistingInstance();
+        boolean changed = renewed.getEnvironment() != existing.getEnvironment()
+            || !Objects.equals(renewed.getDomain(), existing.getDomain())
+            || !renewed.getProducts().equals(existing.getProducts());
+        return changed ? renewed : null;
     }
 
     @Override

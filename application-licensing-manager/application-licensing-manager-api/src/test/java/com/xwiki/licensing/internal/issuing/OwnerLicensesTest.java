@@ -100,7 +100,8 @@ class OwnerLicensesTest
     private ApiConfiguration configuration;
 
     private final InstanceRecord instance =
-        new InstanceRecord(INSTANCE_ID, ACCOUNT, Environment.PROD, null, "bundle", InstanceRecord.Origin.API, null);
+        new InstanceRecord(INSTANCE_ID, ACCOUNT, Environment.PROD, null, List.of("bundle"), InstanceRecord.Origin.API,
+            null);
 
     @RegisterExtension
     private LogCaptureExtension logCapture = new LogCaptureExtension(LogLevel.WARN);
