@@ -19,6 +19,11 @@
  */
 package com.xwiki.licensing.internal.rest;
 
+import java.time.Instant;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
+
 import javax.inject.Provider;
 import javax.ws.rs.core.Response;
 
@@ -43,6 +48,7 @@ import com.xwiki.licensing.manager.rest.model.IssueResponse;
 import com.xwiki.licensing.manager.rest.model.LicenseKey;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -138,10 +144,17 @@ class DefaultLicensesResourceTest
         when(this.issuingService.issue(eq(ACCOUNT), any(IssueRequest.class)))
             .thenThrow(IssuingErrors.rateLimited("The daily limit is reached.", 3600));
 
+        Instant before = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         Response result = this.resource.issue("{}");
 
         assertError(result, 429, "rateLimited");
-        assertEquals(3600L, result.getMetadata().getFirst("Retry-After"));
+        // An HTTP date, whatever the REST layer of the XWiki version.
+        String retryAfter = (String) result.getMetadata().getFirst("Retry-After");
+        assertTrue(retryAfter.matches("[A-Z][a-z]{2}, \\d{2} [A-Z][a-z]{2} \\d{4} \\d{2}:\\d{2}:\\d{2} GMT"),
+            retryAfter);
+        Instant date = ZonedDateTime.parse(retryAfter, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant();
+        assertFalse(date.isBefore(before.plusSeconds(3600)), retryAfter);
+        assertFalse(date.isAfter(Instant.now().plusSeconds(3600)), retryAfter);
         assertEquals("The daily limit is reached.", ((ErrorBody) result.getEntity()).getMessage());
     }
 

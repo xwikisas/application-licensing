@@ -278,7 +278,7 @@ class LicenseIssuingIT
             response = partner.issue("{\"product\": \"itProduct\", \"environment\": \"test\", \"duration\": \"1m\"}");
             assertEquals(429, response.getStatus(), response.toString());
             assertEquals("rateLimited", response.getErrorCode());
-            // The REST layer (Restlet) sends Retry-After as an HTTP date. The window is 24 hours.
+            // Retry-After is an HTTP date. The window is 24 hours.
             Instant retryAfter = ZonedDateTime.parse(response.getHeader("Retry-After").orElseThrow(),
                 DateTimeFormatter.RFC_1123_DATE_TIME).toInstant();
             assertTrue(retryAfter.isAfter(Instant.now().minus(1, ChronoUnit.MINUTES)), retryAfter.toString());

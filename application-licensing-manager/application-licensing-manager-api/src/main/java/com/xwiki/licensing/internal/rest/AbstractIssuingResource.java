@@ -19,6 +19,11 @@
  */
 package com.xwiki.licensing.internal.rest;
 
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+
 import javax.inject.Inject;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
@@ -40,6 +45,12 @@ import com.xwiki.licensing.manager.rest.model.ErrorBody;
 public abstract class AbstractIssuingResource extends XWikiResource
 {
     private static final int UNAUTHORIZED = 401;
+
+    /**
+     * The HTTP date format (RFC 9110 IMF-fixdate), e.g. {@code Fri, 04 Dec 2026 09:27:20 GMT}.
+     */
+    private static final DateTimeFormatter HTTP_DATE =
+        DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss 'GMT'", Locale.ENGLISH).withZone(ZoneOffset.UTC);
 
     @Inject
     protected LicenseIssuingService issuingService;
@@ -88,7 +99,10 @@ public abstract class AbstractIssuingResource extends XWikiResource
         Response.ResponseBuilder response =
             Response.status(exception.getStatus()).type(MediaType.APPLICATION_JSON_TYPE).entity(body);
         if (exception.getRetryAfter() != null) {
-            response.header("Retry-After", exception.getRetryAfter());
+            // Sent as a date string: a number would be sent as is by some XWiki versions and turned into a date by
+            // others (the REST layer changed), while the API documents a date.
+            response.header("Retry-After",
+                HTTP_DATE.format(Instant.now().plusSeconds(exception.getRetryAfter())));
         }
         return response.build();
     }
