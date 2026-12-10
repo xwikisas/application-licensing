@@ -42,6 +42,7 @@ import com.xwiki.licensing.SignedLicense;
 import com.xwiki.licensing.manager.IssuingException;
 import com.xwiki.licensing.manager.rest.model.InstanceLicenses;
 import com.xwiki.licensing.manager.rest.model.LicenseKey;
+import com.xwiki.licensing.manager.rest.model.LicenseList;
 
 /**
  * Reads the licenses of an account's instances and turns them into the API model (spec 4.2 and 4.3).
@@ -53,6 +54,18 @@ import com.xwiki.licensing.manager.rest.model.LicenseKey;
 @Singleton
 public class LicenseViews
 {
+    /**
+     * The number of instances in a page of {@code GET /licenses} when the request doesn't say.
+     */
+    public static final int DEFAULT_PAGE_SIZE = 100;
+
+    /**
+     * The largest page of {@code GET /licenses}.
+     */
+    public static final int MAX_PAGE_SIZE = 1000;
+
+    private static final String READ_FAILED = "Failed to read the licenses of the account.";
+
     @Inject
     private Logger logger;
 
@@ -74,21 +87,6 @@ public class LicenseViews
      * @param environment only the instances of this environment ({@code prod} or {@code test}), or {@code null}
      * @param product only the instances of this product, or {@code null}
      * @param activeOnly whether to leave out the expired licenses
-     * @return the licenses of the account's instances
-     * @throws IssuingException if the environment is invalid (400), or if the records can't be read
-     */
-    public List<InstanceLicenses> list(DocumentReference account, String instanceId, String environment,
-        String product, boolean activeOnly) throws IssuingException
-    {
-        return list(account, instanceId, environment, product, activeOnly, true);
-    }
-
-    /**
-     * @param account the calling account
-     * @param instanceId only this instance, or {@code null}
-     * @param environment only the instances of this environment ({@code prod} or {@code test}), or {@code null}
-     * @param product only the instances of this product, or {@code null}
-     * @param activeOnly whether to leave out the expired licenses
      * @param withKeys whether to read the license keys; without them, the {@code key} of each license is
      *     {@code null} and the {@code keys} and {@code expirationDate} of each instance are empty
      * @return the licenses of the account's instances
@@ -97,28 +95,83 @@ public class LicenseViews
     public List<InstanceLicenses> list(DocumentReference account, String instanceId, String environment,
         String product, boolean activeOnly, boolean withKeys) throws IssuingException
     {
+        return toInstanceLicenses(getInstances(account, instanceId, environment, product), activeOnly, withKeys);
+    }
+
+    /**
+     * Lists one page of the licenses of the account's instances, with their keys. The instances are in creation order.
+     *
+     * @param account the calling account
+     * @param instanceId only this instance, or {@code null}
+     * @param environment only the instances of this environment ({@code prod} or {@code test}), or {@code null}
+     * @param product only the instances of this product, or {@code null}
+     * @param activeOnly whether to leave out the expired licenses
+     * @param start the index of the first instance of the page, from 0
+     * @param number the maximum number of instances in the page, from 1 to {@link #MAX_PAGE_SIZE}
+     * @return the page, with the number of instances that match the filters
+     * @throws IssuingException if the environment or the page is invalid (400), or if the records can't be read
+     */
+    public LicenseList list(DocumentReference account, String instanceId, String environment, String product,
+        boolean activeOnly, int start, int number) throws IssuingException
+    {
+        if (start < 0) {
+            throw IssuingErrors.badRequest(IssuingErrors.INVALID_REQUEST, "The start must be 0 or more.");
+        }
+        if (number < 1 || number > MAX_PAGE_SIZE) {
+            throw IssuingErrors.badRequest(IssuingErrors.INVALID_REQUEST,
+                String.format("The number must be between 1 and %d.", MAX_PAGE_SIZE));
+        }
+        List<InstanceRecord> instances = getInstances(account, instanceId, environment, product);
+        int from = Math.min(start, instances.size());
+        int to = (int) Math.min((long) from + number, instances.size());
+
+        LicenseList page = new LicenseList();
+        page.setInstances(toInstanceLicenses(instances.subList(from, to), activeOnly, true));
+        page.setTotal(instances.size());
+        page.setStart(start);
+        page.setNumber(number);
+        return page;
+    }
+
+    private List<InstanceRecord> getInstances(DocumentReference account, String instanceId, String environment,
+        String product) throws IssuingException
+    {
         Environment filter = null;
         if (environment != null) {
             filter = Environment.fromValue(environment).orElseThrow(() -> IssuingErrors.badRequest(
                 IssuingErrors.INVALID_REQUEST, "The environment must be [prod] or [test]."));
         }
-        Date now = new Date();
         String wantedInstanceId = PolicyValidator.normalizeId(instanceId);
-        List<InstanceLicenses> result = new ArrayList<>();
         try {
+            List<InstanceRecord> instances = new ArrayList<>();
             for (InstanceRecord instance : this.instanceRecordStore.getInstances(account, filter, product)) {
                 if (wantedInstanceId == null || wantedInstanceId.equals(instance.getInstanceId())) {
-                    List<LicenseKey> licenses = new ArrayList<>();
-                    for (LicenseRecord licenseRecord : this.licenseRecordStore.getGenerated(instance)) {
-                        if (!activeOnly || isActive(licenseRecord, now)) {
-                            licenses.add(toLicenseKey(licenseRecord, withKeys ? getKey(licenseRecord) : null));
-                        }
-                    }
-                    result.add(toInstanceLicenses(instance, licenses));
+                    instances.add(instance);
                 }
             }
+            return instances;
         } catch (XWikiException | QueryException e) {
-            throw IssuingErrors.internal("Failed to read the licenses of the account.", e);
+            throw IssuingErrors.internal(READ_FAILED, e);
+        }
+    }
+
+    private List<InstanceLicenses> toInstanceLicenses(List<InstanceRecord> instances, boolean activeOnly,
+        boolean withKeys) throws IssuingException
+    {
+        Date now = new Date();
+        List<InstanceLicenses> result = new ArrayList<>();
+        try {
+            for (InstanceRecord instance : instances) {
+                List<LicenseKey> licenses = new ArrayList<>();
+                for (LicenseRecord licenseRecord : this.licenseRecordStore.getGenerated(instance)) {
+                    if (!activeOnly || isActive(licenseRecord, now)) {
+                        licenses.add(toLicenseKey(licenseRecord, withKeys ? getKey(licenseRecord) : null));
+                    }
+                }
+                result.add(toInstanceLicenses(instance, licenses));
+            }
+        } catch (XWikiException | QueryException e) {
+            throw IssuingErrors.internal(READ_FAILED, e);
         }
         return result;
     }

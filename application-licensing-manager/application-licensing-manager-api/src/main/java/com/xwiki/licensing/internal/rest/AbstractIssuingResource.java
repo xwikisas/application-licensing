@@ -99,6 +99,7 @@ public abstract class AbstractIssuingResource extends XWikiResource
         Response.ResponseBuilder response =
             Response.status(exception.getStatus()).type(MediaType.APPLICATION_JSON_TYPE).entity(body);
         if (exception.getRetryAfter() != null) {
+            body.setRetryAfter(exception.getRetryAfter());
             // Sent as a date string: a number would be sent as is by some XWiki versions and turned into a date by
             // others (the REST layer changed), while the API documents a date.
             response.header("Retry-After",

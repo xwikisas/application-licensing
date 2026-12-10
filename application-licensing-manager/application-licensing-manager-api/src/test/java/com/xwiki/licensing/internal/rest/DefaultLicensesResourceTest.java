@@ -46,6 +46,7 @@ import com.xwiki.licensing.manager.rest.model.ErrorBody;
 import com.xwiki.licensing.manager.rest.model.IssueRequest;
 import com.xwiki.licensing.manager.rest.model.IssueResponse;
 import com.xwiki.licensing.manager.rest.model.LicenseKey;
+import com.xwiki.licensing.manager.rest.model.LicenseList;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -53,6 +54,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -156,6 +159,8 @@ class DefaultLicensesResourceTest
         assertFalse(date.isBefore(before.plusSeconds(3600)), retryAfter);
         assertFalse(date.isAfter(Instant.now().plusSeconds(3600)), retryAfter);
         assertEquals("The daily limit is reached.", ((ErrorBody) result.getEntity()).getMessage());
+        // The same delay in seconds, for scripts.
+        assertEquals(3600L, ((ErrorBody) result.getEntity()).getRetryAfter());
     }
 
     @Test
@@ -168,6 +173,7 @@ class DefaultLicensesResourceTest
 
         assertError(result, 500, "internalError");
         assertNull(result.getMetadata().getFirst("Retry-After"));
+        assertNull(((ErrorBody) result.getEntity()).getRetryAfter());
         assertEquals("License Issuing API request of [xwiki:XWiki.partner] failed: Failed to sign.",
             this.logCapture.getMessage(0));
     }
@@ -178,20 +184,41 @@ class DefaultLicensesResourceTest
         when(this.xcontext.getUserReference()).thenReturn(null);
 
         assertError(this.resource.issue("{}"), 401, "unauthenticated");
-        assertError(this.resource.list(null, null, null, false), 401, "unauthenticated");
+        assertError(this.resource.list(null, null, null, false, null, null), 401, "unauthenticated");
         verify(this.issuingService, never()).issue(any(), any());
     }
 
     @Test
     void list() throws Exception
     {
-        IssueResponse response = new IssueResponse();
-        when(this.issuingService.list(ACCOUNT, "instance", "test", "bundle", true)).thenReturn(response);
+        LicenseList response = new LicenseList();
+        when(this.issuingService.list(ACCOUNT, "instance", "test", "bundle", true, 20, 10)).thenReturn(response);
 
-        Response result = this.resource.list("instance", "test", "bundle", true);
+        Response result = this.resource.list("instance", "test", "bundle", true, "20", " 10 ");
 
         assertEquals(200, result.getStatus());
         assertSame(response, result.getEntity());
+    }
+
+    @Test
+    void listFirstPageByDefault() throws Exception
+    {
+        LicenseList response = new LicenseList();
+        when(this.issuingService.list(ACCOUNT, null, null, null, false, 0, 100)).thenReturn(response);
+
+        assertSame(response, this.resource.list(null, null, null, false, null, "").getEntity());
+    }
+
+    @Test
+    void listWithInvalidPage() throws Exception
+    {
+        // 400 rather than the 404 JAX-RS gives to a query parameter it can't convert.
+        Response result = this.resource.list(null, null, null, false, "first", null);
+        assertError(result, 400, "invalidRequest");
+        assertEquals("The start must be a whole number.", ((ErrorBody) result.getEntity()).getMessage());
+
+        assertError(this.resource.list(null, null, null, false, null, "1.5"), 400, "invalidRequest");
+        verify(this.issuingService, never()).list(any(), any(), any(), any(), anyBoolean(), anyInt(), anyInt());
     }
 
     @Test

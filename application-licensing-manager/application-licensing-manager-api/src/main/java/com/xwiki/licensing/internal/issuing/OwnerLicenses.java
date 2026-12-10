@@ -120,7 +120,7 @@ public class OwnerLicenses
                 throw notFoundInstance(instanceId);
             }
             List<InstanceLicenses> instances = this.issuingService
-                .list(getAccount(), PolicyValidator.normalizeId(instanceId), null, null, false).getInstances();
+                .list(getAccount(), PolicyValidator.normalizeId(instanceId), null, null, false, 0, 1).getInstances();
             if (instances == null || instances.isEmpty()) {
                 throw notFoundInstance(instanceId);
             }

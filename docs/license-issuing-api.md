@@ -109,6 +109,23 @@ The response is `201 Created`, with one entry per instance:
 
 The request is all or nothing: when one license of a batch can't be issued, none is.
 
+### Sending the same request again
+
+A request identical to one the account sent in the last 5 minutes issues nothing new. The response is the one of the
+first request, with the same `201` status, the same instances and keys, and `"replayed": true`. A pipeline can therefore
+retry a request after a timeout or a network error without getting a second instance or a second renewal, which would
+count against its limits.
+
+* Identical means every field is equal. A request that changes one field, even only the domain, is a new request.
+* Only requests that issued licenses are remembered. The retry of a refused request is checked again.
+* A later request that issues licenses for the same instance (a renewal, a promotion, another product) ends the
+  replay: the first request, sent again, is checked again as a new request.
+* The policy is checked again: a disabled account gets `403 policyDisabled`, not the earlier licenses.
+* For several new instances, send one request with `count`, or requests that differ (for example by `domain`): the same
+  request for a new instance sent twice within 5 minutes returns the same instance.
+* After 5 minutes, or after a restart of the store, the same request issues new licenses. To retry later, first list
+  the instance's licenses (`GET /licenses`) to see whether the first request went through.
+
 ### Renew an instance
 
 Send the `instanceId` of an instance the account owns, with the same product and environment:
@@ -177,9 +194,21 @@ curl -u "$ACCOUNT:$PASSWORD" \
 | `environment` | Only the instances of this environment (`prod` or `test`). |
 | `product` | Only the instances that hold this product. |
 | `activeOnly` | `true` to leave out the expired licenses. `false` by default. |
+| `start` | The index of the first instance of the page, from 0. `0` by default. |
+| `number` | The maximum number of instances in the page, from 1 to 1000. `100` by default. |
 
 The response is `200`, with the same form as the issue response: all the licenses of each instance, and in `keys` the
 latest key of each extension. Use it to fetch the keys again, for example after a renewal done from the store page.
+
+The instances come in creation order, one page at a time. The response also gives `total`, the number of instances
+that match the filters, and the `start` and `number` of the page:
+
+```json
+{"instances": [...], "total": 240, "start": 100, "number": 100}
+```
+
+To read all the instances, request `start=0`, then `start=100`, and so on while `start + number` is less than `total`.
+A request with `instanceId` returns at most one instance.
 
 ## Get one license: `GET /licenses/{licenseId}`
 
@@ -228,6 +257,12 @@ Errors have a JSON body with a stable `code` and a human readable `message`:
 {"code": "durationNotAllowed", "message": "The policy doesn't allow the duration [2y] for [prod] licenses."}
 ```
 
+A `429` error also has `retryAfter`, the number of seconds to wait:
+
+```json
+{"code": "rateLimited", "message": "...", "retryAfter": 3600}
+```
+
 | Status | Code | Meaning |
 |---|---|---|
 | 400 | `invalidRequest` | The body is not valid JSON, has an unknown field, or a value is invalid (instance id not a UUID, `count` with `instanceId`, user count 0...). |
@@ -244,7 +279,7 @@ Errors have a JSON body with a stable `code` and a human readable `message`:
 | 409 | `instanceIdTaken` | The instance belongs to another account (only returned to an account that may choose instance ids). |
 | 409 | `environmentConflict` | The instance exists with another environment, and the request is not an allowed promotion (from test to production, with `mayPromoteTestInstances`). |
 | 409 | `instanceNotImported` | The instance was licensed before the API and has to be imported by XWiki SAS first. |
-| 429 | `rateLimited` | The daily limit is reached. The `Retry-After` header gives the time from which the request fits again, as an HTTP date (for example `Fri, 04 Dec 2026 09:27:20 GMT`). |
+| 429 | `rateLimited` | The daily limit is reached. The `Retry-After` header gives the time from which the request fits again, as an HTTP date (for example `Fri, 04 Dec 2026 09:27:20 GMT`). The body also gives it in seconds from now, in `retryAfter`. |
 | 500 | `internalError` | A store error. Nothing was issued; retry later or contact XWiki SAS. |
 
 ## Using the keys

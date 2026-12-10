@@ -26,6 +26,7 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.xwiki.model.reference.DocumentReference;
+import org.xwiki.test.annotation.ComponentList;
 import org.xwiki.test.junit5.mockito.ComponentTest;
 import org.xwiki.test.junit5.mockito.InjectMockComponents;
 import org.xwiki.test.junit5.mockito.MockComponent;
@@ -37,6 +38,7 @@ import com.xwiki.licensing.manager.rest.model.InstanceLicenses;
 import com.xwiki.licensing.manager.rest.model.IssueRequest;
 import com.xwiki.licensing.manager.rest.model.IssueResponse;
 import com.xwiki.licensing.manager.rest.model.LicenseKey;
+import com.xwiki.licensing.manager.rest.model.LicenseList;
 import com.xwiki.licensing.manager.rest.model.PolicyView;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -44,6 +46,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -64,6 +67,7 @@ import static org.mockito.Mockito.when;
  * @version $Id$
  */
 @ComponentTest
+@ComponentList(RecentIssuances.class)
 class DefaultLicenseIssuingServiceTest
 {
     private static final DocumentReference ACCOUNT = new DocumentReference("xwiki", "XWiki", "partner");
@@ -225,11 +229,43 @@ class DefaultLicenseIssuingServiceTest
 
         assertEquals("old.example.com", this.service.issue(ACCOUNT, this.request).getInstances().get(0).getDomain());
 
+        // The same domain sent again: a different request.
+        IssueRequest sameDomain = new IssueRequest();
+        sameDomain.setDomain("old.example.com");
+        when(this.validator.validate(ACCOUNT, sameDomain)).thenReturn(this.plan);
         this.plan.setDomain("old.example.com");
-        this.service.issue(ACCOUNT, this.request);
+        this.service.issue(ACCOUNT, sameDomain);
 
         // Nothing changes on the record.
         verify(this.writer, times(2)).write(any(), any(), isNull());
+    }
+
+    @Test
+    void issueTheSameRequestTwice() throws Exception
+    {
+        IssueResponse first = this.service.issue(ACCOUNT, this.request);
+        IssueResponse second = this.service.issue(ACCOUNT, this.request);
+
+        assertNull(first.getReplayed());
+        assertTrue(second.getReplayed());
+        assertSame(first.getInstances(), second.getInstances());
+        // Issued once: no second instance, nothing counted twice.
+        verify(this.writer).write(any(), any(), any());
+        verify(this.usageCounter).checkRateLimit(eq(this.policy), eq(2), any(Date.class));
+    }
+
+    @Test
+    void issueAgainAfterARefusal() throws Exception
+    {
+        doThrow(IssuingErrors.rateLimited("limit", 60)).doNothing().when(this.usageCounter)
+            .checkRateLimit(eq(this.policy), eq(2), any(Date.class));
+
+        assertThrows(IssuingException.class, () -> this.service.issue(ACCOUNT, this.request));
+        IssueResponse response = this.service.issue(ACCOUNT, this.request);
+
+        // A refused request isn't remembered: the retry is issued.
+        assertNull(response.getReplayed());
+        verify(this.writer).write(any(), any(), any());
     }
 
     @Test
@@ -285,10 +321,10 @@ class DefaultLicenseIssuingServiceTest
     @Test
     void list() throws Exception
     {
-        List<InstanceLicenses> instances = List.of(new InstanceLicenses());
-        when(this.views.list(ACCOUNT, INSTANCE_ID, "prod", "bundle", true)).thenReturn(instances);
+        LicenseList page = new LicenseList();
+        when(this.views.list(ACCOUNT, INSTANCE_ID, "prod", "bundle", true, 0, 100)).thenReturn(page);
 
-        assertSame(instances, this.service.list(ACCOUNT, INSTANCE_ID, "prod", "bundle", true).getInstances());
+        assertSame(page, this.service.list(ACCOUNT, INSTANCE_ID, "prod", "bundle", true, 0, 100));
 
         verify(this.validator).getPolicy(ACCOUNT);
     }

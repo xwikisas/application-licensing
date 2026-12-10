@@ -24,6 +24,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
@@ -40,11 +41,13 @@ import com.xwiki.licensing.manager.rest.model.InstanceLicenses;
 import com.xwiki.licensing.manager.rest.model.IssueRequest;
 import com.xwiki.licensing.manager.rest.model.IssueResponse;
 import com.xwiki.licensing.manager.rest.model.LicenseKey;
+import com.xwiki.licensing.manager.rest.model.LicenseList;
 import com.xwiki.licensing.manager.rest.model.PolicyView;
 
 /**
  * Default {@link LicenseIssuingService} (spec 5.1). The requests of an account are served one at a time, so that two
- * concurrent requests can't both pass the rate limit or both create the same instance.
+ * concurrent requests can't both pass the rate limit or both create the same instance. A request identical to one the
+ * account sent in the last few minutes gets the same licenses back (see {@link RecentIssuances}).
  *
  * @version $Id$
  * @since 1.34
@@ -76,6 +79,9 @@ public class DefaultLicenseIssuingService implements LicenseIssuingService
     @Inject
     private LicenseViews views;
 
+    @Inject
+    private RecentIssuances recentIssuances;
+
     @Override
     public IssueResponse issue(DocumentReference account, IssueRequest request) throws IssuingException
     {
@@ -84,11 +90,18 @@ public class DefaultLicenseIssuingService implements LicenseIssuingService
         ReentrantLock lock = this.locks.computeIfAbsent(account, key -> new ReentrantLock());
         lock.lock();
         try {
+            // The same request sent again shortly after (a retry after a timeout) gets the licenses already issued.
+            // Checked under the lock, so that it also covers a retry sent while the first request was still served.
+            Optional<IssueResponse> replay = this.recentIssuances.find(account, request, new Date());
+            if (replay.isPresent()) {
+                return replay.get();
+            }
             this.validator.checkInstance(plan, account);
             Date issueDate = new Date();
             this.usageCounter.checkRateLimit(plan.getPolicy(), plan.getLicenseCount(), issueDate);
             List<VolumeAlert> volumeAlerts = this.volumeLimits.check(plan, issueDate);
             IssueResponse response = issue(account, plan, issueDate);
+            this.recentIssuances.add(account, request, response, new Date());
             this.alerts.volumeLimitReached(plan.getPolicy(), volumeAlerts);
             return response;
         } finally {
@@ -163,13 +176,11 @@ public class DefaultLicenseIssuingService implements LicenseIssuingService
     }
 
     @Override
-    public IssueResponse list(DocumentReference account, String instanceId, String environment, String product,
-        boolean activeOnly) throws IssuingException
+    public LicenseList list(DocumentReference account, String instanceId, String environment, String product,
+        boolean activeOnly, int start, int number) throws IssuingException
     {
         this.validator.getPolicy(account);
-        IssueResponse response = new IssueResponse();
-        response.setInstances(this.views.list(account, instanceId, environment, product, activeOnly));
-        return response;
+        return this.views.list(account, instanceId, environment, product, activeOnly, start, number);
     }
 
     @Override

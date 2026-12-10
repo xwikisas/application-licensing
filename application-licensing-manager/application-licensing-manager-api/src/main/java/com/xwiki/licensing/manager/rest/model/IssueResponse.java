@@ -23,6 +23,8 @@ import java.util.List;
 
 import org.xwiki.stability.Unstable;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 /**
  * The licenses issued or listed, per instance.
  *
@@ -33,6 +35,9 @@ import org.xwiki.stability.Unstable;
 public class IssueResponse
 {
     private List<InstanceLicenses> instances;
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Boolean replayed;
 
     /**
      * @return the instances and their licenses
@@ -48,5 +53,23 @@ public class IssueResponse
     public void setInstances(List<InstanceLicenses> instances)
     {
         this.instances = instances;
+    }
+
+    /**
+     * @return {@code true} when the response repeats the result of an identical request sent shortly before
+     *     (nothing new was issued), {@code null} otherwise
+     */
+    public Boolean getReplayed()
+    {
+        return this.replayed;
+    }
+
+    /**
+     * @param replayed {@code true} when the response repeats the result of an identical earlier request, or
+     *     {@code null}
+     */
+    public void setReplayed(Boolean replayed)
+    {
+        this.replayed = replayed;
     }
 }

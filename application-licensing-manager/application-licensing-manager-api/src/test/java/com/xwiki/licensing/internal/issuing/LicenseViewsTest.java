@@ -45,6 +45,7 @@ import com.xwiki.licensing.SignedLicense;
 import com.xwiki.licensing.manager.IssuingException;
 import com.xwiki.licensing.manager.rest.model.InstanceLicenses;
 import com.xwiki.licensing.manager.rest.model.LicenseKey;
+import com.xwiki.licensing.manager.rest.model.LicenseList;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -52,6 +53,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -126,7 +128,7 @@ class LicenseViewsTest
     @Test
     void list() throws Exception
     {
-        List<InstanceLicenses> instances = this.views.list(ACCOUNT, null, null, null, false);
+        List<InstanceLicenses> instances = this.views.list(ACCOUNT, null, null, null, false, 0, 100).getInstances();
 
         assertEquals(2, instances.size());
         InstanceLicenses instance = instances.get(0);
@@ -163,7 +165,7 @@ class LicenseViewsTest
         when(this.instanceRecordStore.getInstances(ACCOUNT, Environment.PROD, "bundle"))
             .thenReturn(List.of(this.prod, this.test));
 
-        List<InstanceLicenses> instances = this.views.list(ACCOUNT, PROD_ID, "prod", "bundle", true);
+        List<InstanceLicenses> instances = this.views.list(ACCOUNT, PROD_ID, "prod", "bundle", true, 0, 100).getInstances();
 
         assertEquals(1, instances.size());
         assertEquals(List.of(this.renewedPro.getLicenseId(), this.pro.getLicenseId()),
@@ -181,7 +183,7 @@ class LicenseViewsTest
         when(this.generatedLicenseStore.get(new LicenseId(this.injector.getLicenseId())))
             .thenThrow(new IOException("unreadable"));
 
-        InstanceLicenses instance = this.views.list(ACCOUNT, PROD_ID, null, null, false).get(0);
+        InstanceLicenses instance = this.views.list(ACCOUNT, PROD_ID, null, null, false, 0, 100).getInstances().get(0);
 
         assertNull(instance.getLicenses().get(0).getKey());
         // Without a key, the previous license of the feature is used.
@@ -210,7 +212,7 @@ class LicenseViewsTest
         // A record edited by hand, without an expiration date.
         this.injector.setExpirationDate(null);
 
-        InstanceLicenses instance = this.views.list(ACCOUNT, PROD_ID, null, null, false).get(0);
+        InstanceLicenses instance = this.views.list(ACCOUNT, PROD_ID, null, null, false, 0, 100).getInstances().get(0);
 
         assertEquals(3, instance.getLicenses().size());
         assertNull(instance.getLicenses().get(2).getExpirationDate());
@@ -220,21 +222,60 @@ class LicenseViewsTest
 
         // It's not active.
         assertEquals(List.of(this.renewedPro.getLicenseId(), this.pro.getLicenseId()),
-            this.views.list(ACCOUNT, PROD_ID, null, null, true).get(0).getLicenses().stream()
+            this.views.list(ACCOUNT, PROD_ID, null, null, true, 0, 100).getInstances().get(0).getLicenses().stream()
                 .map(LicenseKey::getLicenseId).collect(Collectors.toList()));
+    }
+
+    @Test
+    void listPages() throws Exception
+    {
+        LicenseList first = this.views.list(ACCOUNT, null, null, null, false, 0, 1);
+        assertEquals(List.of(PROD_ID), first.getInstances().stream().map(InstanceLicenses::getInstanceId)
+            .collect(Collectors.toList()));
+        assertEquals(2, first.getTotal());
+        assertEquals(0, first.getStart());
+        assertEquals(1, first.getNumber());
+
+        LicenseList second = this.views.list(ACCOUNT, null, null, null, false, 1, 1);
+        assertEquals(List.of(TEST_ID), second.getInstances().stream().map(InstanceLicenses::getInstanceId)
+            .collect(Collectors.toList()));
+
+        // Past the end: an empty page, still with the total.
+        LicenseList after = this.views.list(ACCOUNT, null, null, null, false, 5, 1000);
+        assertEquals(List.of(), after.getInstances());
+        assertEquals(2, after.getTotal());
+
+        // Only the instances of the page are read.
+        verify(this.licenseRecordStore, times(1)).getGenerated(this.test);
+    }
+
+    @Test
+    void listInvalidPages()
+    {
+        assertEquals("The start must be 0 or more.", assertThrows(IssuingException.class,
+            () -> this.views.list(ACCOUNT, null, null, null, false, -1, 10)).getMessage());
+        assertEquals("The number must be between 1 and 1000.", assertThrows(IssuingException.class,
+            () -> this.views.list(ACCOUNT, null, null, null, false, 0, 0)).getMessage());
+        assertEquals(400, assertThrows(IssuingException.class,
+            () -> this.views.list(ACCOUNT, null, null, null, false, 0, 1001)).getStatus());
     }
 
     @Test
     void listErrors() throws Exception
     {
         IssuingException exception =
-            assertThrows(IssuingException.class, () -> this.views.list(ACCOUNT, null, "staging", null, false));
+            assertThrows(IssuingException.class, () -> this.views.list(ACCOUNT, null, "staging", null, false, 0, 100).getInstances());
         assertEquals(400, exception.getStatus());
         assertEquals("invalidRequest", exception.getCode());
 
+        when(this.instanceRecordStore.getInstances(ACCOUNT, Environment.TEST, null))
+            .thenThrow(new QueryException("failed", null, null));
+        assertEquals(500, assertThrows(IssuingException.class,
+            () -> this.views.list(ACCOUNT, null, "test", null, false, 0, 100)).getStatus());
+
         when(this.licenseRecordStore.getGenerated(this.prod)).thenThrow(new QueryException("failed", null, null));
         assertEquals(500,
-            assertThrows(IssuingException.class, () -> this.views.list(ACCOUNT, null, null, null, false)).getStatus());
+            assertThrows(IssuingException.class, () -> this.views.list(ACCOUNT, null, null, null, false, 0, 100).getInstances()).getStatus());
     }
 
     @Test

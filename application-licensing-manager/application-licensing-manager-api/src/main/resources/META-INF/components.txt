@@ -15,6 +15,7 @@ com.xwiki.licensing.internal.issuing.IssuanceWriter
 com.xwiki.licensing.internal.issuing.IssuingAlerts
 com.xwiki.licensing.internal.issuing.LicenseFactory
 com.xwiki.licensing.internal.issuing.LicenseViews
+com.xwiki.licensing.internal.issuing.RecentIssuances
 com.xwiki.licensing.internal.issuing.PolicyValidator
 com.xwiki.licensing.internal.issuing.UsageCounter
 com.xwiki.licensing.internal.issuing.VolumeLimits

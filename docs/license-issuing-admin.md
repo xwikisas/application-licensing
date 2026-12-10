@@ -56,7 +56,7 @@ Create a page `License.Code.API.Products.<productId>`; the page name is the prod
 | Products | | The product ids the account may use. |
 | Allowed environments | | `prod` (paid licenses) and/or `test` (trial licenses). |
 | Production / Test license durations | `1y` / `6m` | The durations the account may request, as `<number><unit>` (`d`, `w`, `m`, `y`). The first one is the default. |
-| Production expiration limit | none | Production licenses can't end after this date (for example the end of the contract). |
+| Production expiration limit | none | Production licenses can't end after this date. Set it to the end of the contract when you create the policy, and move it when the contract is renewed: a renewal adds its duration to the current expiration, so without a limit an account can renew several times in a row and get licenses that run years past its contract. |
 | Maximum / Default user count per instance | none | The maximum, and the value used when the request has none. `-1` means unlimited. |
 | May choose instance ids | no | Whether the account may send its own instance ids for new instances. |
 | May promote test instances to production | no | Whether a production request for one of the account's test instances promotes it: the instance gets paid licenses counted from the request, with the policy defaults, and becomes a production instance for good. |

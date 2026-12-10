@@ -21,6 +21,8 @@ package com.xwiki.licensing.manager.rest.model;
 
 import org.xwiki.stability.Unstable;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 /**
  * The body of an error response.
  *
@@ -33,6 +35,9 @@ public class ErrorBody
     private String code;
 
     private String message;
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Long retryAfter;
 
     /**
      * @return the error code (e.g. {@code productNotAllowed})
@@ -64,5 +69,22 @@ public class ErrorBody
     public void setMessage(String message)
     {
         this.message = message;
+    }
+
+    /**
+     * @return the number of seconds after which the request fits again, on a {@code 429 rateLimited} error only (the
+     *     {@code Retry-After} header gives the same time as an HTTP date); {@code null} on the other errors
+     */
+    public Long getRetryAfter()
+    {
+        return this.retryAfter;
+    }
+
+    /**
+     * @param retryAfter the number of seconds after which the request fits again, or {@code null}
+     */
+    public void setRetryAfter(Long retryAfter)
+    {
+        this.retryAfter = retryAfter;
     }
 }

@@ -48,6 +48,7 @@ import com.xwiki.licensing.manager.rest.model.InstanceLicenses;
 import com.xwiki.licensing.manager.rest.model.IssueRequest;
 import com.xwiki.licensing.manager.rest.model.IssueResponse;
 import com.xwiki.licensing.manager.rest.model.LicenseKey;
+import com.xwiki.licensing.manager.rest.model.LicenseList;
 import com.xwiki.licensing.manager.rest.model.PolicyView;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -140,7 +141,7 @@ class OwnerLicensesTest
     void getInstance() throws Exception
     {
         InstanceLicenses instance = new InstanceLicenses();
-        when(this.issuingService.list(ACCOUNT, INSTANCE_ID, null, null, false)).thenReturn(response(instance));
+        when(this.issuingService.list(ACCOUNT, INSTANCE_ID, null, null, false, 0, 1)).thenReturn(response(instance));
 
         assertSame(instance, this.ownerLicenses.getInstance(INSTANCE_ID));
     }
@@ -148,7 +149,7 @@ class OwnerLicensesTest
     @Test
     void getInstanceNotFound() throws Exception
     {
-        when(this.issuingService.list(ACCOUNT, INSTANCE_ID, null, null, false)).thenReturn(response());
+        when(this.issuingService.list(ACCOUNT, INSTANCE_ID, null, null, false, 0, 1)).thenReturn(response());
 
         assertEquals(404, assertThrows(IssuingException.class,
             () -> this.ownerLicenses.getInstance(INSTANCE_ID)).getStatus());
@@ -157,7 +158,7 @@ class OwnerLicensesTest
         assertEquals(404, assertThrows(IssuingException.class,
             () -> this.ownerLicenses.getInstance(null)).getStatus());
 
-        when(this.issuingService.list(ACCOUNT, INSTANCE_ID, null, null, false)).thenReturn(new IssueResponse());
+        when(this.issuingService.list(ACCOUNT, INSTANCE_ID, null, null, false, 0, 1)).thenReturn(new LicenseList());
         IssuingException error =
             assertThrows(IssuingException.class, () -> this.ownerLicenses.getInstance(INSTANCE_ID));
         assertEquals("No instance [11111111-0000-4000-8000-000000000001] among the instances of the account.",
@@ -168,7 +169,7 @@ class OwnerLicensesTest
     void getInstanceInAnyCase() throws Exception
     {
         InstanceLicenses instanceLicenses = new InstanceLicenses();
-        when(this.issuingService.list(ACCOUNT, INSTANCE_ID, null, null, false))
+        when(this.issuingService.list(ACCOUNT, INSTANCE_ID, null, null, false, 0, 1))
             .thenReturn(response(instanceLicenses));
 
         assertSame(instanceLicenses, this.ownerLicenses.getInstance(INSTANCE_ID.toUpperCase(Locale.ROOT)));
@@ -177,7 +178,7 @@ class OwnerLicensesTest
     @Test
     void getRenewalDefaults() throws Exception
     {
-        when(this.issuingService.list(ACCOUNT, INSTANCE_ID, null, null, false))
+        when(this.issuingService.list(ACCOUNT, INSTANCE_ID, null, null, false, 0, 1))
             .thenReturn(response(new InstanceLicenses()));
         when(this.configuration.getInstance(INSTANCE_ID)).thenReturn(Optional.of(this.instance));
         when(this.validator.getPolicy(ACCOUNT)).thenReturn(Policy.builder(ACCOUNT).userCounts(100L, 20L).build());
@@ -201,7 +202,7 @@ class OwnerLicensesTest
     @Test
     void getRenewalDefaultsOfAnotherInstance() throws Exception
     {
-        when(this.issuingService.list(ACCOUNT, INSTANCE_ID, null, null, false)).thenReturn(response());
+        when(this.issuingService.list(ACCOUNT, INSTANCE_ID, null, null, false, 0, 1)).thenReturn(response());
 
         assertEquals(404, assertThrows(IssuingException.class,
             () -> this.ownerLicenses.getRenewalDefaults(INSTANCE_ID)).getStatus());
@@ -211,7 +212,7 @@ class OwnerLicensesTest
     @Test
     void getRenewalDefaultsFailure() throws Exception
     {
-        when(this.issuingService.list(ACCOUNT, INSTANCE_ID, null, null, false))
+        when(this.issuingService.list(ACCOUNT, INSTANCE_ID, null, null, false, 0, 1))
             .thenReturn(response(new InstanceLicenses()));
         when(this.validator.getPolicy(ACCOUNT)).thenReturn(Policy.builder(ACCOUNT).build());
         when(this.configuration.getInstance(INSTANCE_ID)).thenReturn(Optional.of(this.instance));
@@ -283,7 +284,7 @@ class OwnerLicensesTest
     void issueWithoutFields() throws Exception
     {
         ArgumentCaptor<IssueRequest> request = ArgumentCaptor.forClass(IssueRequest.class);
-        when(this.issuingService.issue(eq(ACCOUNT), request.capture())).thenReturn(new IssueResponse());
+        when(this.issuingService.issue(eq(ACCOUNT), request.capture())).thenReturn(new LicenseList());
 
         this.ownerLicenses.issue(null);
         assertNull(request.getValue().getProduct());
@@ -337,9 +338,9 @@ class OwnerLicensesTest
         verify(this.views, never()).list(any(), any(), any(), any(), anyBoolean(), anyBoolean());
     }
 
-    private static IssueResponse response(InstanceLicenses... instances)
+    private static LicenseList response(InstanceLicenses... instances)
     {
-        IssueResponse response = new IssueResponse();
+        LicenseList response = new LicenseList();
         response.setInstances(List.of(instances));
         return response;
     }

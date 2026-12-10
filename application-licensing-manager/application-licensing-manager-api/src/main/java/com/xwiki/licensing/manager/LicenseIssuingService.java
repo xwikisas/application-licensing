@@ -26,6 +26,7 @@ import org.xwiki.stability.Unstable;
 import com.xwiki.licensing.manager.rest.model.IssueRequest;
 import com.xwiki.licensing.manager.rest.model.IssueResponse;
 import com.xwiki.licensing.manager.rest.model.LicenseKey;
+import com.xwiki.licensing.manager.rest.model.LicenseList;
 import com.xwiki.licensing.manager.rest.model.PolicyView;
 
 /**
@@ -52,19 +53,21 @@ public interface LicenseIssuingService
     IssueResponse issue(DocumentReference account, IssueRequest request) throws IssuingException;
 
     /**
-     * Lists the licenses of the instances owned by the account, including the licenses issued before the API for
-     * imported instances.
+     * Lists one page of the licenses of the instances owned by the account, including the licenses issued before the
+     * API for imported instances. The instances are in creation order.
      *
      * @param account the calling account
      * @param instanceId only the licenses of this instance, or {@code null} for all the instances
      * @param environment only the instances of this environment ({@code prod} or {@code test}), or {@code null}
      * @param product only the instances of this product, or {@code null}
      * @param activeOnly whether to leave out the expired licenses
-     * @return the licenses, per instance
-     * @throws IssuingException if the account has no enabled policy, or if the filter is invalid
+     * @param start the index of the first instance of the page, from 0
+     * @param number the maximum number of instances in the page, from 1 to 1000
+     * @return the page of licenses, per instance, with the number of instances that match the filters
+     * @throws IssuingException if the account has no enabled policy, or if the filter or the page is invalid
      */
-    IssueResponse list(DocumentReference account, String instanceId, String environment, String product,
-        boolean activeOnly) throws IssuingException;
+    LicenseList list(DocumentReference account, String instanceId, String environment, String product,
+        boolean activeOnly, int start, int number) throws IssuingException;
 
     /**
      * @param account the calling account

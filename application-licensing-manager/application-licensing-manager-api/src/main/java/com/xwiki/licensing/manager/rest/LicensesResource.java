@@ -58,18 +58,21 @@ public interface LicensesResource extends XWikiRestComponent
     Response issue(String body);
 
     /**
-     * Lists the licenses of the account's instances.
+     * Lists one page of the licenses of the account's instances, in creation order.
      *
      * @param instanceId only the licenses of this instance
      * @param environment only the instances of this environment ({@code prod} or {@code test})
      * @param product only the instances of this product
      * @param activeOnly whether to leave out the expired licenses
-     * @return 200 with the {@link com.xwiki.licensing.manager.rest.model.IssueResponse}, or an error
+     * @param start the index of the first instance of the page, from 0 ({@code 0} by default)
+     * @param number the maximum number of instances in the page, from 1 to 1000 ({@code 100} by default)
+     * @return 200 with the {@link com.xwiki.licensing.manager.rest.model.LicenseList}, or an error
      */
     @GET
     @Produces(MediaType.APPLICATION_JSON)
     Response list(@QueryParam("instanceId") String instanceId, @QueryParam("environment") String environment,
-        @QueryParam("product") String product, @QueryParam("activeOnly") @DefaultValue("false") boolean activeOnly);
+        @QueryParam("product") String product, @QueryParam("activeOnly") @DefaultValue("false") boolean activeOnly,
+        @QueryParam("start") String start, @QueryParam("number") String number);
 
     /**
      * Returns one license of the account's instances.

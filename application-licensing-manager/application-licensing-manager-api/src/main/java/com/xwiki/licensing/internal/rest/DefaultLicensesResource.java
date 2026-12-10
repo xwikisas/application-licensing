@@ -29,6 +29,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectReader;
 import com.xwiki.licensing.internal.issuing.IssuingErrors;
+import com.xwiki.licensing.internal.issuing.LicenseViews;
 import com.xwiki.licensing.manager.IssuingException;
 import com.xwiki.licensing.manager.rest.LicensesResource;
 import com.xwiki.licensing.manager.rest.model.IssueRequest;
@@ -57,10 +58,27 @@ public class DefaultLicensesResource extends AbstractIssuingResource implements 
     }
 
     @Override
-    public Response list(String instanceId, String environment, String product, boolean activeOnly)
+    public Response list(String instanceId, String environment, String product, boolean activeOnly, String start,
+        String number)
     {
-        return handle(Response.Status.OK,
-            account -> this.issuingService.list(account, instanceId, environment, product, activeOnly));
+        return handle(Response.Status.OK, account -> this.issuingService.list(account, instanceId, environment, product,
+            activeOnly, parseInt("start", start, 0), parseInt("number", number, LicenseViews.DEFAULT_PAGE_SIZE)));
+    }
+
+    /**
+     * Parsed here rather than by JAX-RS, which answers 404 to a query parameter that isn't a number.
+     */
+    private static int parseInt(String name, String value, int defaultValue) throws IssuingException
+    {
+        if (value == null || value.isBlank()) {
+            return defaultValue;
+        }
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (NumberFormatException e) {
+            throw IssuingErrors.badRequest(IssuingErrors.INVALID_REQUEST,
+                String.format("The %s must be a whole number.", name));
+        }
     }
 
     @Override

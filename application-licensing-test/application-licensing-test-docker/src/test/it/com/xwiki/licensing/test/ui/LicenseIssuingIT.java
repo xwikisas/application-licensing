@@ -218,6 +218,17 @@ class LicenseIssuingIT
         assertEquals(license.path(KEY).asText(), response.getJson().path(KEY).asText());
         assertEquals(404, partner.get(LICENSES + '/' + UUID.randomUUID()).getStatus());
 
+        // The list comes in pages.
+        response = partner.get(LICENSES + "?number=1");
+        assertEquals(200, response.getStatus(), response.toString());
+        assertEquals(1, response.getJson().path(INSTANCES).size());
+        assertEquals(1, response.getJson().path("total").asInt());
+        assertEquals(1, response.getJson().path("number").asInt());
+        assertEquals(0, partner.get(LICENSES + "?start=1").getJson().path(INSTANCES).size());
+        response = partner.get(LICENSES + "?number=all");
+        assertEquals(400, response.getStatus(), response.toString());
+        assertEquals("invalidRequest", response.getErrorCode());
+
         // The usage counts the new instance. The total users count only the production instances.
         JsonNode usage = partner.get("/policy").getJson().path(USAGE);
         assertEquals(1, usage.path(ISSUANCES).asInt());
@@ -225,13 +236,22 @@ class LicenseIssuingIT
         assertEquals(0, usage.path(TOTAL_USERS).asLong());
 
         // A renewal extends the current license.
-        response = partner.issue(String.format(
+        String renewal = String.format(
             "{\"product\": \"itProduct\", \"environment\": \"test\", \"instanceId\": \"%s\", \"duration\": \"1m\"}",
-            testInstanceId));
+            testInstanceId);
+        response = partner.issue(renewal);
         assertEquals(201, response.getStatus(), response.toString());
         JsonNode renewed = response.getJson().path(INSTANCES).path(0).path(LICENSES_FIELD).path(0);
         assertNotEquals(licenseId, renewed.path("licenseId").asText());
         assertTrue(toMillis(renewed.path(EXPIRATION_DATE)) > expirationDate);
+
+        // The same request sent again (a retry after a timeout) gets the same license, and nothing is issued.
+        response = partner.issue(renewal);
+        assertEquals(201, response.getStatus(), response.toString());
+        assertTrue(response.getJson().path("replayed").asBoolean(), response.toString());
+        assertEquals(renewed.path("licenseId").asText(),
+            response.getJson().path(INSTANCES).path(0).path(LICENSES_FIELD).path(0).path("licenseId").asText());
+        assertEquals(2, partner.get("/policy").getJson().path(USAGE).path(ISSUANCES).asInt());
 
         // A test instance can't become a production one, unless the policy allows promotions.
         String promotion = String.format(
@@ -283,6 +303,10 @@ class LicenseIssuingIT
                 DateTimeFormatter.RFC_1123_DATE_TIME).toInstant();
             assertTrue(retryAfter.isAfter(Instant.now().minus(1, ChronoUnit.MINUTES)), retryAfter.toString());
             assertTrue(retryAfter.isBefore(Instant.now().plus(25, ChronoUnit.HOURS)), retryAfter.toString());
+            // The body gives the same delay in seconds.
+            long seconds = response.getJson().path("retryAfter").asLong();
+            assertTrue(Math.abs(Instant.now().plusSeconds(seconds).getEpochSecond() - retryAfter.getEpochSecond()) < 60,
+                response.toString());
         } finally {
             setPolicyValue(setup, MAX_ISSUANCES_PER_DAY, "");
         }
