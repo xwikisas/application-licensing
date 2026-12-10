@@ -88,21 +88,7 @@ class LicensingIT
     {
         setup.loginAsSuperAdmin();
 
-        // Generate Certificates and Keys.
-
-        LocalDocumentReference generateCertificatesAndKeys =
-            new LocalDocumentReference(Arrays.asList("License", "Code"), "GenerateCertificatesAndKeys");
-        if (createPageFromResource(generateCertificatesAndKeys, setup)) {
-            setup.gotoPage(generateCertificatesAndKeys, "view", "proceed=1");
-        }
-
-        // Use the generated certificates.
-
-        LocalDocumentReference useCertificates =
-            new LocalDocumentReference(Arrays.asList("License", "Code"), "UseCertificates");
-        createPageFromResource(useCertificates, setup);
-        setup.gotoPage(useCertificates, "view", "proceed=1");
-        assertEquals("OK", new ViewPage().getContent());
+        LicensingFixture.useTestCertificates(setup);
 
         // Configure the store URLs (buy and trial) to point to the current wiki.
 
@@ -331,29 +317,10 @@ class LicensingIT
      */
     private String updateExtensionRepositories(String action, TestUtils setup) throws Exception
     {
-        LocalDocumentReference extensionRepositories =
-            new LocalDocumentReference(Arrays.asList("License", "Code"), "ExtensionRepositories");
-        createPageFromResource(extensionRepositories, setup);
+        LocalDocumentReference extensionRepositories = LicensingFixture.codePage("ExtensionRepositories");
+        LicensingFixture.createPageFromResource(extensionRepositories, setup);
         setup.gotoPage(extensionRepositories, "view", "repositories=" + action);
         return new ViewPage().getContent();
-    }
-
-    /**
-     * Creates the specified page with the content of the test resource having the same name, if it doesn't exist.
-     *
-     * @param reference the page to create
-     * @return {@code true} if the page was created, {@code false} if it already existed
-     */
-    private boolean createPageFromResource(LocalDocumentReference reference, TestUtils setup) throws Exception
-    {
-        if (setup.rest().exists(reference)) {
-            return false;
-        }
-
-        try (InputStream content = getClass().getResourceAsStream("/" + reference.getName() + ".wiki")) {
-            setup.rest().savePage(reference, IOUtils.toString(content, StandardCharsets.UTF_8), "");
-        }
-        return true;
     }
 
     private String addLicense(LicenseType type, String expirationDate, String support, String userLimit,
