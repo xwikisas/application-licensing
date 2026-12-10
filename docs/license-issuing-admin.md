@@ -32,6 +32,27 @@ On `License.Code.LicenseConfig`, the **API record author** (`apiRecordAuthor`) i
 the records the API creates. Pick a technical user. When it's empty, the last author of `License.Code.LicenseConfig` is
 used. The calling account doesn't need any right on the `License` space: it is recorded on the instance record.
 
+### Access tokens
+
+So that accounts can call the API with an access token instead of their password, install the
+[Token Authenticator](https://extensions.xwiki.org/xwiki/bin/view/Extension/OpenID%20Connect/Token%20Authenticator/)
+(`org.xwiki.contrib.oidc:oidc-authenticator-token`) on the main wiki, at the same version as the OpenID Connect
+authenticator if the store has one. It becomes the store's authenticator and hands every request without a token to the
+previous one, so browser logins and basic authentication keep working. In `xwiki.cfg`:
+
+```
+xwiki.authentication.authclass=org.xwiki.contrib.oidc.token.TokenAuthService
+```
+
+and in `xwiki.properties`, with the previous value of `xwiki.authentication.authclass` (leave it out if there was none):
+
+```
+oidc.token.authenticator=org.xwiki.contrib.oidc.auth.OIDCAuthServiceImpl
+oidc.consent.createConsentEnabled=true
+```
+
+Then restart, and check that the browser login still works.
+
 ## 2. Create the products
 
 Create a page `License.Code.API.Products.<productId>`; the page name is the product id that accounts send (for example
@@ -72,9 +93,14 @@ Create a page `License.Code.API.Products.<productId>`; the page name is the prod
 
 The fields *Quota period*, *Contract renewal date* and *Sales notification* are stored but not used yet.
 
+3. Give the account an access token: in its profile, section *Applications*, enter an application name (for example
+   the pipeline that will use it), choose an expiration and click *Create*. The token is shown only once: send it to the
+   account owner over a secure channel. The account can also create its own tokens there when it logs in. Creating one
+   for another user needs programming rights on that user's profile. Deleting the token there revokes it.
+
 The account can then:
 
-* call the REST API with its store credentials;
+* call the REST API with its token, or with its store user name and password;
 * open the page *License Issuing API* (`License.API.WebHome`): every logged-in user can open it, but it shows only the
   current user's policy and licenses. Users without a policy see a short message.
 

@@ -14,8 +14,8 @@ version.
 ## Overview
 
 * Base URL: `https://store.xwiki.com/xwiki/rest/licensing`
-* Authentication: the store account, with HTTP basic authentication (or any other XWiki REST authentication the store
-  accepts). Each account has a **policy**, set up by XWiki SAS, that says what it may issue: products, environments,
+* Authentication: the store account, with an **access token** (recommended) or HTTP basic authentication; see
+  [Authentication](#authentication). Each account has a **policy**, set up by XWiki SAS, that says what it may issue: products, environments,
   durations, user counts, support levels, licensee and limits. A request outside the policy is refused.
 * Format: JSON in and out. `POST` requests must have `Content-Type: application/json`.
 * Instances: a license is bound to an **instance id**, a UUID that identifies one XWiki deployment (all the nodes of a
@@ -33,6 +33,24 @@ version.
 | `GET` | `/licenses` | List the licenses of the account's instances |
 | `GET` | `/licenses/{licenseId}` | Get one license |
 | `GET` | `/policy` | Get the account's policy and current usage |
+
+## Authentication
+
+Every request is made as the store account. There are two ways to authenticate it:
+
+* **Access token (recommended).** Send `Authorization: Bearer <token>`. The token is created in the account's profile on
+  the store (*Profile* > *Applications*, the store's
+  [Token Authenticator](https://extensions.xwiki.org/xwiki/bin/view/Extension/OpenID%20Connect/Token%20Authenticator/)),
+  by the account itself or by XWiki SAS. It is shown only once, can expire (7, 30, 60, 90 days, a custom date or never)
+  and can be deleted at any time without changing the account's password. Use one token per pipeline, and give it an
+  application name that says where it is used.
+* **HTTP basic authentication**, with the account's user name and password (`curl -u "$ACCOUNT:$PASSWORD"`).
+
+A token acts as the account: it has the same rights on the store, no more. Keep it as secret as a password, and create a
+new one before it expires: an expired or deleted token gets `401 unauthenticated`, like a wrong password. The token goes
+in the `Authorization` header with the `Bearer ` prefix; without the prefix it is ignored.
+
+The examples below use a token in `$TOKEN`.
 
 ## Issue licenses: `POST /licenses`
 
@@ -52,7 +70,7 @@ Content-Type: application/json
 ```
 
 ```bash
-curl -u "$ACCOUNT:$PASSWORD" -H 'Content-Type: application/json' \
+curl -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"product": "pro-apps", "environment": "prod", "domain": "wiki.example.org"}' \
   https://store.xwiki.com/xwiki/rest/licensing/licenses
 ```
@@ -184,7 +202,7 @@ Without the policy flag, and always from production to test, the request is refu
 ## List licenses: `GET /licenses`
 
 ```bash
-curl -u "$ACCOUNT:$PASSWORD" \
+curl -H "Authorization: Bearer $TOKEN" \
   'https://store.xwiki.com/xwiki/rest/licensing/licenses?environment=prod&activeOnly=true'
 ```
 
@@ -268,7 +286,7 @@ A `429` error also has `retryAfter`, the number of seconds to wait:
 | 400 | `invalidRequest` | The body is not valid JSON, has an unknown field, or a value is invalid (instance id not a UUID, `count` with `instanceId`, user count 0...). |
 | 400 | `unknownProduct` | The product doesn't exist. |
 | 400 | `licenseeRequired` | The `customer` mode needs the licensee first name, last name and email. |
-| 401 | `unauthenticated` | No or wrong credentials. |
+| 401 | `unauthenticated` | No credentials, wrong credentials, or a token that is invalid, expired or deleted. |
 | 403 | `noPolicy` | The account has no policy. |
 | 403 | `policyDisabled` | The policy is disabled. |
 | 403 | `productNotAllowed`, `environmentNotAllowed`, `durationNotAllowed`, `supportNotAllowed`, `licenseeNotAllowed` | The value is not allowed by the policy. |
