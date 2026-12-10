@@ -114,8 +114,8 @@ $services.localization.render('licensing.api.import.description')
     &lt;/select&gt;&lt;/dd&gt;
     &lt;dt&gt;&lt;label for="licensingImportProduct"&gt;$escapetool.xml($services.localization.render('licensing.api.import.product'))&lt;/label&gt;
       &lt;span class="xHint"&gt;$escapetool.xml($services.localization.render('licensing.api.import.product.hint'))&lt;/span&gt;&lt;/dt&gt;
-    &lt;dd&gt;&lt;select id="licensingImportProduct" name="product" required&gt;
-      &lt;option value=""&gt;&lt;/option&gt;
+    &lt;dd&gt;&lt;select id="licensingImportProduct" name="product"&gt;
+      &lt;option value=""&gt;$escapetool.xml($services.localization.render('licensing.api.import.product.fromLicenses'))&lt;/option&gt;
       #licensingImportOptions('from doc.object(License.Code.API.ProductClass) product order by doc.name', "$!request.product")
     &lt;/select&gt;&lt;/dd&gt;
     &lt;dt&gt;&lt;label for="licensingImportFile"&gt;$escapetool.xml($services.localization.render('licensing.api.import.file'))&lt;/label&gt;
@@ -147,6 +147,7 @@ $services.localization.render('licensing.api.import.description')
         &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('licensing.api.instanceId'))&lt;/th&gt;
         &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('licensing.api.environment'))&lt;/th&gt;
         &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('licensing.api.domain'))&lt;/th&gt;
+        &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('licensing.api.import.products'))&lt;/th&gt;
         &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('licensing.api.import.status'))&lt;/th&gt;
         &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('licensing.api.import.details'))&lt;/th&gt;
       &lt;/tr&gt;
@@ -161,6 +162,7 @@ $services.localization.render('licensing.api.import.description')
           &lt;td&gt;&lt;code&gt;$escapetool.xml($entry.instanceId)&lt;/code&gt;&lt;/td&gt;
           &lt;td&gt;$!escapetool.xml($entry.environment)&lt;/td&gt;
           &lt;td&gt;$!escapetool.xml($entry.domain)&lt;/td&gt;
+          &lt;td&gt;$escapetool.xml($stringtool.join($entry.products, ', '))&lt;/td&gt;
           &lt;td&gt;&lt;span class="label label-$statusClasses.get($status)"&gt;$escapetool.xml($services.localization.render("licensing.api.import.status.$statusKey"))&lt;/span&gt;&lt;/td&gt;
           &lt;td&gt;#if ($entry.reason)$escapetool.xml($services.localization.render("licensing.api.import.reason.$entry.reason"))#end
             #if ($entry.message)&lt;div class="xHint"&gt;$escapetool.xml($entry.message)&lt;/div&gt;#end&lt;/td&gt;

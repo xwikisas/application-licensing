@@ -382,9 +382,12 @@ class LicenseIssuingIT
         InstanceImportPage importPage = InstanceImportPage.gotoPage().dryRun(ACCOUNT, PRODUCT, csv);
         assertEquals("Dry run: nothing was written", importPage.getResultTitle());
         assertEquals("To import", importPage.getStatus(thisInstanceId));
-        importPage = importPage.importInstances(ACCOUNT, PRODUCT, csv);
+        assertEquals(PRODUCT, importPage.getProducts(thisInstanceId));
+        // Without a product, the instance gets the products of the policy that its licenses cover.
+        importPage = importPage.importInstances(ACCOUNT, null, csv);
         assertEquals("Import done", importPage.getResultTitle());
         assertEquals("Imported", importPage.getStatus(thisInstanceId));
+        assertEquals(PRODUCT, importPage.getProducts(thisInstanceId));
 
         // The renewal counts from the end of the current license.
         LicensingApiClient.Response response = partner.issue(renewal);

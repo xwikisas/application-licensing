@@ -57,7 +57,8 @@ public class InstanceImportPage extends ViewPage
      * Checks the instances without importing them.
      *
      * @param account the account that will own the instances (e.g. {@code XWiki.partner})
-     * @param product the product of the instances
+     * @param product the product of the instances, or {@code null} to take, for each instance, the products of the
+     *     account's policy that its licenses cover
      * @param csv the instances, one {@code instanceId,environment,domain} line each
      * @return the page that lists the result
      */
@@ -70,7 +71,8 @@ public class InstanceImportPage extends ViewPage
      * Imports the instances.
      *
      * @param account the account that will own the instances (e.g. {@code XWiki.partner})
-     * @param product the product of the instances
+     * @param product the product of the instances, or {@code null} to take, for each instance, the products of the
+     *     account's policy that its licenses cover
      * @param csv the instances, one {@code instanceId,environment,domain} line each
      * @return the page that lists the result
      */
@@ -93,7 +95,7 @@ public class InstanceImportPage extends ViewPage
      */
     public String getStatus(String instanceId)
     {
-        return getResultCell(instanceId, 5);
+        return getResultCell(instanceId, 6);
     }
 
     /**
@@ -102,7 +104,16 @@ public class InstanceImportPage extends ViewPage
      */
     public String getDetails(String instanceId)
     {
-        return getResultCell(instanceId, 6);
+        return getResultCell(instanceId, 7);
+    }
+
+    /**
+     * @param instanceId an instance id listed in the result
+     * @return the products recorded for that instance, comma separated, empty when the line isn't imported
+     */
+    public String getProducts(String instanceId)
+    {
+        return getResultCell(instanceId, 5);
     }
 
     private String getResultCell(String instanceId, int column)
@@ -115,7 +126,7 @@ public class InstanceImportPage extends ViewPage
     private InstanceImportPage submit(String account, String product, String csv, String action)
     {
         new Select(this.form.findElement(By.id("licensingImportAccount"))).selectByValue(account);
-        new Select(this.form.findElement(By.id("licensingImportProduct"))).selectByValue(product);
+        new Select(this.form.findElement(By.id("licensingImportProduct"))).selectByValue(product != null ? product : "");
         WebElement csvField = this.form.findElement(By.id("licensingImportCsv"));
         csvField.clear();
         csvField.sendKeys(csv);

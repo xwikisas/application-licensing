@@ -19,6 +19,8 @@
  */
 package com.xwiki.licensing.internal.issuing;
 
+import java.util.List;
+
 /**
  * One line of an instance import (spec 5.4), with the outcome of its checks.
  *
@@ -87,6 +89,8 @@ public class ImportEntry
 
     private String message;
 
+    private List<String> products = List.of();
+
     /**
      * @param line the line number, starting at 1
      * @param instanceId the instance id
@@ -145,6 +149,22 @@ public class ImportEntry
     public String getDomain()
     {
         return this.domain;
+    }
+
+    /**
+     * @return the products recorded for the instance when it is imported, empty for a line that isn't imported
+     */
+    public List<String> getProducts()
+    {
+        return this.products;
+    }
+
+    /**
+     * @param products the products recorded for the instance when it is imported
+     */
+    public void setProducts(List<String> products)
+    {
+        this.products = List.copyOf(products);
     }
 
     /**

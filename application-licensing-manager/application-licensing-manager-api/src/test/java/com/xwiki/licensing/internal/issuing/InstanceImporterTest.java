@@ -221,6 +221,45 @@ class InstanceImporterTest
     }
 
     @Test
+    void importWithoutAProduct() throws Exception
+    {
+        String migrator = "com.xwiki:migrator";
+        this.policy = Policy.builder(ACCOUNT).products(List.of(PRODUCT, "migrator", "removed")).build();
+        when(this.configuration.getPolicy(ACCOUNT)).thenReturn(Optional.of(this.policy));
+        when(this.volumeLimits.getUsage(eq(this.policy), any(Date.class))).thenReturn(this.usage);
+        when(this.configuration.getProduct("migrator"))
+            .thenReturn(Optional.of(new Product("migrator", List.of(migrator), Map.of(), List.of(migrator))));
+        when(this.configuration.getProduct("removed")).thenReturn(Optional.empty());
+        licenses(1, license(LicenseType.PAID, FEATURE, true, 10L));
+        licenses(2, license(LicenseType.PAID, FEATURE, true, 10L), license(LicenseType.PAID, migrator, true, 10L));
+        licenses(3, license(LicenseType.PAID, "com.xwiki:other", true, 10L));
+
+        ImportResult result =
+            this.importer.importInstances(ACCOUNT, " ", id(1) + ",prod\n" + id(2) + ",prod\n" + id(3) + ",prod", false);
+
+        // Each instance gets the products of the policy that its licenses cover; the products that don't exist are
+        // left out.
+        assertEquals(List.of("1 IMPORT null", "2 IMPORT null", "3 MISMATCH productConflict"), summarize(result));
+        assertEquals(List.of(PRODUCT), result.getEntries().get(0).getProducts());
+        assertEquals(List.of(PRODUCT, "migrator"), result.getEntries().get(1).getProducts());
+        assertEquals(List.of(), result.getEntries().get(2).getProducts());
+        assertEquals("No license of the instance covers a feature of the products [bundle, migrator].",
+            result.getEntries().get(2).getMessage());
+        ArgumentCaptor<InstanceRecord> captor = ArgumentCaptor.forClass(InstanceRecord.class);
+        verify(this.instanceRecordStore, times(2)).create(captor.capture());
+        assertEquals(List.of(PRODUCT), captor.getAllValues().get(0).getProducts());
+        assertEquals(List.of(PRODUCT, "migrator"), captor.getAllValues().get(1).getProducts());
+
+        // The same without any product parameter.
+        assertEquals(List.of(PRODUCT),
+            this.importer.importInstances(ACCOUNT, null, id(1) + ",prod", true).getEntries().get(0).getProducts());
+
+        when(this.configuration.getProduct("migrator")).thenThrow(new XWikiException());
+        assertError(500, IssuingErrors.INTERNAL_ERROR,
+            () -> this.importer.importInstances(ACCOUNT, null, id(1) + ",prod", true));
+    }
+
+    @Test
     void importNeedsAPolicyAndAnAllowedProduct() throws Exception
     {
         String csv = id(1) + ",prod";

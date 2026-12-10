@@ -105,7 +105,8 @@ public class IssuingScriptService implements ScriptService
      * Checks a list of instances to import, without writing anything (dry run).
      *
      * @param account the account the instances are imported for, relative to the main wiki
-     * @param productId the product the instances are licensed for
+     * @param productId the product the instances are licensed for, or empty to record for each instance the products
+     *     of the account's policy that its licenses cover
      * @param csv one {@code instanceId,environment[,domain]} per line
      * @return the outcome of each line, or {@code null} if the import can't run (see {@link #getLastError()})
      */
@@ -118,7 +119,8 @@ public class IssuingScriptService implements ScriptService
      * Imports a list of instances: creates the instance records of the lines that pass the checks.
      *
      * @param account the account the instances are imported for, relative to the main wiki
-     * @param productId the product the instances are licensed for
+     * @param productId the product the instances are licensed for, or empty to record for each instance the products
+     *     of the account's policy that its licenses cover
      * @param csv one {@code instanceId,environment[,domain]} per line
      * @param formToken the CSRF token of the form
      * @return the outcome of each line, or {@code null} if the import can't run (see {@link #getLastError()})

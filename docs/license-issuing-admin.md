@@ -85,14 +85,17 @@ allowed to choose instance ids could take them over. The API refuses them with `
 
 Open `License.API.Import` (administrators only):
 
-1. Choose the account (only accounts with a policy are listed) and the product.
+1. Choose the account (only accounts with a policy are listed). The product is optional:
+   * Leave it empty (*From the licenses of each instance*) to record, for each instance, the products of the account's
+     policy that its licenses cover. This is the usual choice: the licenses already say which apps the instance has.
+   * Choose a product to import only instances that have a license for one of its extensions, and record that product.
 2. Paste the instances, or load a CSV file, one `instanceId,environment,domain` line each, for example
    `1b2b3c4d-...,prod,wiki.example.org`. The domain is optional.
 3. Click **Dry run**. Nothing is written; each line gets a status:
-   * **To import**: the instance will be added to the account.
+   * **To import**: the instance will be added to the account, with the products shown on its line.
    * **Skipped**: already imported for this account.
    * **Mismatch**: an invalid line, listed twice, owned by another account, no generated license for it, the
-     environment contradicts its licenses (a paid license means `prod`), or its licenses don't cover the product.
+     environment contradicts its licenses (a paid license means `prod`), or its licenses cover none of the products.
    * **Failed**: a store error; see the server logs.
 
    The usage table shows the account's usage before and after the import, against its limits.

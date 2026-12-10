@@ -27,6 +27,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
@@ -87,7 +88,8 @@ public class InstanceImporter
      * Checks, and unless it is a dry run imports, a list of instances for an account.
      *
      * @param account the account the instances are imported for; it must have a policy, enabled or not
-     * @param productId the product the instances are licensed for; it must be allowed by the account's policy
+     * @param productId the product the instances are licensed for, which must be allowed by the account's policy; or
+     *     {@code null} or blank to record, for each instance, the products of the policy that its licenses cover
      * @param csv one {@code instanceId,environment[,domain]} per line; blank lines, lines starting with {@code #} and
      *     a header line are ignored, and {@code ;} or a tab may separate the values too
      * @param dryRun {@code true} to only check the lines, without writing anything
@@ -100,7 +102,8 @@ public class InstanceImporter
         throws IssuingException
     {
         Policy policy = getPolicy(account);
-        Product product = getProduct(policy, productId);
+        List<Product> products =
+            StringUtils.isBlank(productId) ? getProducts(policy) : List.of(getProduct(policy, productId));
         List<ImportEntry> entries = parse(csv);
         if (!dryRun) {
             checkRecordAuthor();
@@ -113,9 +116,9 @@ public class InstanceImporter
         Set<String> seen = new HashSet<>();
         for (ImportEntry entry : entries) {
             if (entry.getStatus() == null) {
-                List<LicenseRecord> licenses = check(entry, account, product, seen);
+                List<LicenseRecord> licenses = check(entry, account, products, seen);
                 if (entry.getStatus() == IMPORT && !dryRun) {
-                    importEntry(entry, account, product, now);
+                    importEntry(entry, account, now);
                 }
                 if (entry.getStatus() == IMPORT) {
                     count(after, entry, licenses, now, unlimited);
@@ -145,13 +148,27 @@ public class InstanceImporter
             throw IssuingErrors.badRequest(IssuingErrors.PRODUCT_NOT_ALLOWED,
                 String.format("The policy of the account doesn't allow the product [%s].", productId));
         }
+        return readProduct(productId).orElseThrow(() -> IssuingErrors.badRequest(IssuingErrors.UNKNOWN_PRODUCT,
+            String.format("The product [%s] doesn't exist.", productId)));
+    }
+
+    /**
+     * @return the existing products of the policy; the ones that don't exist are left out, as no license can be issued
+     *     for them
+     */
+    private List<Product> getProducts(Policy policy) throws IssuingException
+    {
+        List<Product> products = new ArrayList<>();
+        for (String productId : policy.getProducts()) {
+            readProduct(productId).ifPresent(products::add);
+        }
+        return products;
+    }
+
+    private Optional<Product> readProduct(String productId) throws IssuingException
+    {
         try {
-            Optional<Product> product = this.configuration.getProduct(productId);
-            if (product.isEmpty()) {
-                throw IssuingErrors.badRequest(IssuingErrors.UNKNOWN_PRODUCT,
-                    String.format("The product [%s] doesn't exist.", productId));
-            }
-            return product.get();
+            return this.configuration.getProduct(productId);
         } catch (XWikiException e) {
             throw IssuingErrors.internal(String.format("Failed to read the product [%s].", productId), e);
         }
@@ -229,7 +246,7 @@ public class InstanceImporter
      *
      * @return the generated licenses of the instance
      */
-    private List<LicenseRecord> check(ImportEntry entry, DocumentReference account, Product product,
+    private List<LicenseRecord> check(ImportEntry entry, DocumentReference account, List<Product> products,
         Set<String> seen)
     {
         String instanceId = entry.getInstanceId();
@@ -249,7 +266,7 @@ public class InstanceImporter
                 return List.of();
             }
             List<LicenseRecord> licenses = this.licenseRecordStore.getAllGenerated(instanceId);
-            checkLicenses(entry, product, licenses);
+            checkLicenses(entry, products, licenses);
             return licenses;
         } catch (XWikiException | QueryException e) {
             this.logger.warn("Failed to read the records of the instance [{}].", instanceId, e);
@@ -258,8 +275,11 @@ public class InstanceImporter
         }
     }
 
-    private static void checkLicenses(ImportEntry entry, Product product, List<LicenseRecord> licenses)
+    private static void checkLicenses(ImportEntry entry, List<Product> products, List<LicenseRecord> licenses)
     {
+        List<String> covered = products.stream()
+            .filter(product -> licenses.stream().anyMatch(license -> covers(license, product)))
+            .map(Product::getId).collect(Collectors.toList());
         boolean paid = licenses.stream().anyMatch(license -> license.getType() == LicenseType.PAID);
         Environment environment = Environment.fromValue(entry.getEnvironment()).orElseThrow();
         if (licenses.isEmpty()) {
@@ -270,10 +290,12 @@ public class InstanceImporter
         } else if (environment == Environment.PROD && !paid) {
             entry.setStatus(MISMATCH, IssuingErrors.ENVIRONMENT_CONFLICT,
                 "The instance has only TRIAL or FREE licenses, so it can't be a production instance.");
-        } else if (licenses.stream().noneMatch(license -> covers(license, product))) {
+        } else if (covered.isEmpty()) {
             entry.setStatus(MISMATCH, IssuingErrors.PRODUCT_CONFLICT,
-                String.format("No license of the instance covers a feature of the product [%s].", product.getId()));
+                String.format("No license of the instance covers a feature of the products [%s].",
+                    products.stream().map(Product::getId).collect(Collectors.joining(", "))));
         } else {
+            entry.setProducts(covered);
             entry.setStatus(IMPORT, null, null);
         }
     }
@@ -284,12 +306,12 @@ public class InstanceImporter
             || license.getDependentFeatureIds().contains(featureId));
     }
 
-    private void importEntry(ImportEntry entry, DocumentReference account, Product product, Date now)
+    private void importEntry(ImportEntry entry, DocumentReference account, Date now)
     {
         Environment environment = Environment.fromValue(entry.getEnvironment()).orElseThrow();
         try {
             this.instanceRecordStore.create(new InstanceRecord(entry.getInstanceId(), account, environment,
-                entry.getDomain(), List.of(product.getId()), InstanceRecord.Origin.IMPORT, now));
+                entry.getDomain(), entry.getProducts(), InstanceRecord.Origin.IMPORT, now));
         } catch (XWikiException e) {
             this.logger.warn("Failed to import the instance [{}].", entry.getInstanceId(), e);
             entry.setStatus(FAILED, IssuingErrors.INTERNAL_ERROR, "The instance record can't be saved.");
