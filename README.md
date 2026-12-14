@@ -19,5 +19,9 @@ account issue, renew and list licenses within a policy set up by XWiki SAS, for 
 Customer wikis are not affected.
 
 * [API reference](docs/license-issuing-api.md): endpoints, request and response JSON, error codes.
-* [Administration guide](docs/license-issuing-admin.md): products, account policies, importing existing instances,
-  usage report.
+
+Store setup, in short: install `com.xwiki.licensing:application-licensing-manager-ui` on the store. The API signs
+licenses with the same configuration as the *Generate License* button (keystore, certificates, key passwords on
+`License.Code.LicenseConfig`), and its classes (`License.Code.API.*`) are created when the extension is installed.
+Accounts get a policy (`License.Code.API.Policies.<userName>`) that says what they may issue. Access tokens need the
+OpenID Connect Token Authenticator. The detailed administration guide for the XWiki SAS store is kept internally.
