@@ -33,6 +33,7 @@ import org.xwiki.crypto.script.ScriptingKeyStore;
 import org.xwiki.crypto.signer.SignerFactory;
 import org.xwiki.crypto.store.CertificateStoreException;
 import org.xwiki.script.service.ScriptService;
+import org.xwiki.script.service.ScriptServiceManager;
 import org.xwiki.security.authorization.AccessDeniedException;
 import org.xwiki.stability.Unstable;
 
@@ -53,6 +54,9 @@ import com.xwiki.licensing.internal.SignedLicenseGenerator;
 @Unstable
 public class ManagerScriptService implements ScriptService
 {
+    @Inject
+    private ScriptServiceManager scriptServiceManager;
+
     @Inject
     private SignedLicenseGenerator signedLicenseGenerator;
 
@@ -106,6 +110,19 @@ public class ManagerScriptService implements ScriptService
     public void storeGeneratedLicense(ScriptLicenseStore licenseStore, License license) throws IOException
     {
         licenseStore.store(license);
+    }
+
+    /**
+     * @param <S> the type of the {@link ScriptService}
+     * @param serviceName the name of a sub script service, such as {@code issuing} for
+     *     {@code licensing.manager.issuing}
+     * @return the sub script service, or {@code null} if there is none with that name
+     * @since 1.34
+     */
+    @SuppressWarnings("unchecked")
+    public <S extends ScriptService> S get(String serviceName)
+    {
+        return (S) this.scriptServiceManager.get("licensing.manager." + serviceName);
     }
 
     private CertifiedPublicKey getCertificate(LicenseType licenseType, ScriptingCertificateStore certificateStore,

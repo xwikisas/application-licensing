@@ -1,0 +1,206 @@
+<?xml version="1.1" encoding="UTF-8"?>
+
+<!--
+ * See the NOTICE file distributed with this work for additional
+ * information regarding copyright ownership.
+ *
+ * This is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License as
+ * published by the Free Software Foundation; either version 2.1 of
+ * the License, or (at your option) any later version.
+ *
+ * This software is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this software; if not, write to the Free
+ * Software Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA
+ * 02110-1301 USA, or see the FSF site: http://www.fsf.org.
+-->
+
+<xwikidoc version="1.4" reference="License.API.Report" locale="">
+  <web>License.API</web>
+  <name>Report</name>
+  <language/>
+  <defaultLanguage/>
+  <translation>0</translation>
+  <creator>xwiki:XWiki.Admin</creator>
+  <parent>License.WebHome</parent>
+  <author>xwiki:XWiki.Admin</author>
+  <contentAuthor>xwiki:XWiki.Admin</contentAuthor>
+  <version>1.1</version>
+  <title>$services.localization.render('licensing.api.report.title')</title>
+  <comment/>
+  <minorEdit>false</minorEdit>
+  <syntaxId>xwiki/2.1</syntaxId>
+  <hidden>true</hidden>
+  <content>{{velocity output="false"}}
+#set ($mainWiki = $services.model.createWikiReference($xcontext.mainWikiName))
+#set ($isAdmin = $services.security.authorization.hasAccess('admin', $mainWiki))
+#set ($dateFormat = 'yyyy-MM-dd')
+## The period: from the first day of the current month to today by default. Both days are included.
+#set ($from = $datetool.toDate($dateFormat, $request.from))
+#if (!$from)
+  #set ($from = $datetool.toDate($dateFormat, "$datetool.format('yyyy-MM', $datetool.date)-01"))
+#end
+#set ($to = $datetool.toDate($dateFormat, $request.to))
+#if (!$to)
+  #set ($to = $datetool.toDate($dateFormat, $datetool.format($dateFormat, $datetool.date)))
+#end
+#set ($toCalendar = $datetool.toCalendar($to))
+## Calendar.DATE
+#set ($discard = $toCalendar.add(5, 1))
+#set ($toExclusive = $toCalendar.time)
+#set ($fromValue = $datetool.format($dateFormat, $from))
+#set ($toValue = $datetool.format($dateFormat, $to))
+#if ($isAdmin &amp;&amp; $request.format == 'csv')
+  #set ($csv = $services.licensing.manager.issuing.getReportCsv($from, $toExclusive))
+  #if ($csv)
+    #set ($discard = $response.setContentType('text/csv; charset=UTF-8'))
+    #set ($discard = $response.setHeader('Content-Disposition',
+      "attachment; filename=license-usage-${fromValue}-${toValue}.csv"))
+    #set ($discard = $response.writer.print($csv))
+    #set ($discard = $xcontext.setFinished(true))
+  #end
+#end
+
+#macro (licensingUsageCell $account $limit)
+  #set ($max = $account.getLimit($limit))
+  #set ($value = $account.getUsage($limit))
+  &lt;td#if ($max &amp;&amp; $value &gt; $max) class="danger"#elseif ($max &amp;&amp; $value * 100 &gt;= $max * 80) class="warning"#end&gt;
+    $value#if ($max) / $max#end
+  &lt;/td&gt;
+#end
+
+#macro (licensingDate $date)
+#if ($date)$escapetool.xml($xwiki.formatDate($date))#else-#end
+#end
+{{/velocity}}
+
+{{velocity}}
+#if ($xcontext.isFinished())
+## The CSV export is written.
+#elseif (!$isAdmin)
+{{error}}$services.localization.render('licensing.api.adminOnly'){{/error}}
+#else
+#set ($issuing = $services.licensing.manager.issuing)
+#set ($report = $issuing.getReport($from, $toExclusive))
+$services.localization.render('licensing.api.report.description')
+
+{{html clean="false"}}
+&lt;form class="xform licensing-report" method="get" action="$escapetool.xml($doc.getURL())"&gt;
+  &lt;div class="row"&gt;
+    &lt;div class="col-xs-12 col-sm-4"&gt;
+      &lt;label for="licensingReportFrom"&gt;$escapetool.xml($services.localization.render('licensing.api.report.from'))&lt;/label&gt;
+      &lt;input type="date" id="licensingReportFrom" name="from" value="$escapetool.xml($fromValue)" class="form-control" /&gt;
+    &lt;/div&gt;
+    &lt;div class="col-xs-12 col-sm-4"&gt;
+      &lt;label for="licensingReportTo"&gt;$escapetool.xml($services.localization.render('licensing.api.report.to'))&lt;/label&gt;
+      &lt;input type="date" id="licensingReportTo" name="to" value="$escapetool.xml($toValue)" class="form-control" /&gt;
+    &lt;/div&gt;
+    &lt;div class="col-xs-12 col-sm-4 buttons"&gt;
+      &lt;button type="submit" class="btn btn-primary"&gt;$escapetool.xml($services.localization.render('licensing.api.report.show'))&lt;/button&gt;
+      &lt;button type="submit" name="format" value="csv" class="btn btn-default"&gt;$escapetool.xml($services.localization.render('licensing.api.report.csv'))&lt;/button&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+&lt;/form&gt;
+#if (!$report)
+  &lt;div class="box errormessage"&gt;$escapetool.xml($issuing.lastError.message)&lt;/div&gt;
+#elseif ($report.isEmpty())
+  &lt;div class="box infomessage"&gt;$escapetool.xml($services.localization.render('licensing.api.report.empty'))&lt;/div&gt;
+#else
+  &lt;p class="xHint"&gt;$escapetool.xml($services.localization.render('licensing.api.report.hint'))&lt;/p&gt;
+  &lt;table class="table table-condensed licensing-report-summary"&gt;
+    &lt;thead&gt;
+      &lt;tr&gt;
+        &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('licensing.api.account'))&lt;/th&gt;
+        &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('licensing.api.report.policy'))&lt;/th&gt;
+        #foreach ($limit in $report.get(0).volumeLimits)
+          &lt;th scope="col"&gt;$escapetool.xml($services.localization.render("licensing.api.volume.$limit"))&lt;/th&gt;
+        #end
+        &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('licensing.api.report.issued'))&lt;/th&gt;
+      &lt;/tr&gt;
+    &lt;/thead&gt;
+    &lt;tbody&gt;
+      #foreach ($account in $report)
+        &lt;tr&gt;
+          &lt;th scope="row"&gt;&lt;a href="#licensing-report-$foreach.count"&gt;$escapetool.xml($xwiki.getUserName($account.accountName, false)) ($escapetool.xml($account.accountName))&lt;/a&gt;&lt;/th&gt;
+          &lt;td&gt;#if (!$account.policy)$escapetool.xml($services.localization.render('licensing.api.report.policy.none'))#elseif ($account.policy.enabled)$escapetool.xml($services.localization.render('licensing.api.report.policy.enabled'))#else$escapetool.xml($services.localization.render('licensing.api.report.policy.disabled'))#end&lt;/td&gt;
+          #foreach ($limit in $account.volumeLimits)
+            #licensingUsageCell($account $limit)
+          #end
+          &lt;td&gt;$account.issuedLicenses.size()&lt;/td&gt;
+        &lt;/tr&gt;
+      #end
+    &lt;/tbody&gt;
+  &lt;/table&gt;
+  #foreach ($account in $report)
+    &lt;div class="h2" id="licensing-report-$foreach.count" role="heading" aria-level="2"&gt;$escapetool.xml($xwiki.getUserName($account.accountName, false)) ($escapetool.xml($account.accountName))&lt;/div&gt;
+    &lt;div class="h3" role="heading" aria-level="3"&gt;$escapetool.xml($services.localization.render('licensing.api.report.instances'))&lt;/div&gt;
+    &lt;table class="table table-condensed licensing-report-instances"&gt;
+      &lt;thead&gt;
+        &lt;tr&gt;
+          &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('licensing.api.instanceId'))&lt;/th&gt;
+          &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('licensing.api.environment'))&lt;/th&gt;
+          &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('licensing.api.domain'))&lt;/th&gt;
+          &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('licensing.api.products'))&lt;/th&gt;
+          &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('licensing.api.origin'))&lt;/th&gt;
+          &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('licensing.api.report.activeUntil'))&lt;/th&gt;
+          &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('licensing.api.report.users'))&lt;/th&gt;
+          &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('licensing.api.report.issued'))&lt;/th&gt;
+        &lt;/tr&gt;
+      &lt;/thead&gt;
+      &lt;tbody&gt;
+        #foreach ($usage in $account.instances)
+          #set ($instance = $usage.instance)
+          &lt;tr#if (!$usage.active) class="text-muted"#end&gt;
+            &lt;td&gt;&lt;code&gt;$escapetool.xml($instance.instanceId)&lt;/code&gt;&lt;/td&gt;
+            &lt;td&gt;$!escapetool.xml($instance.environment.value)&lt;/td&gt;
+            &lt;td&gt;$!escapetool.xml($instance.domain)&lt;/td&gt;
+            &lt;td&gt;$!escapetool.xml($stringtool.join($instance.products, ', '))&lt;/td&gt;
+            &lt;td&gt;#if ($instance.origin)$escapetool.xml($services.localization.render("licensing.api.origin.$instance.origin"))#end&lt;/td&gt;
+            &lt;td&gt;#licensingDate($usage.activeUntil)#if (!$usage.active) ($escapetool.xml($services.localization.render('licensing.api.report.inactive')))#end&lt;/td&gt;
+            &lt;td&gt;$usage.users&lt;/td&gt;
+            &lt;td&gt;$usage.issuedLicenses.size()&lt;/td&gt;
+          &lt;/tr&gt;
+        #end
+      &lt;/tbody&gt;
+    &lt;/table&gt;
+    #set ($issued = $account.issuedLicenses)
+    #if (!$issued.isEmpty())
+      &lt;div class="h3" role="heading" aria-level="3"&gt;$escapetool.xml($services.localization.render('licensing.api.report.issuedLicenses'))&lt;/div&gt;
+      &lt;table class="table table-condensed licensing-report-licenses"&gt;
+        &lt;thead&gt;
+          &lt;tr&gt;
+            &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('license.issueDate'))&lt;/th&gt;
+            &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('license.licenseId'))&lt;/th&gt;
+            &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('license.instanceId'))&lt;/th&gt;
+            &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('license.featureId'))&lt;/th&gt;
+            &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('license.type'))&lt;/th&gt;
+            &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('license.maxUserCount'))&lt;/th&gt;
+            &lt;th scope="col"&gt;$escapetool.xml($services.localization.render('license.expirationDate'))&lt;/th&gt;
+          &lt;/tr&gt;
+        &lt;/thead&gt;
+        &lt;tbody&gt;
+          #foreach ($license in $issued)
+            &lt;tr&gt;
+              &lt;td&gt;#licensingDate($license.issueDate)&lt;/td&gt;
+              &lt;td&gt;&lt;a href="$escapetool.xml($xwiki.getURL($services.model.createDocumentReference($xcontext.mainWikiName, ['License', 'Data'], $license.licenseId)))"&gt;$escapetool.xml($license.licenseId)&lt;/a&gt;&lt;/td&gt;
+              &lt;td&gt;&lt;code&gt;$escapetool.xml($license.instanceId)&lt;/code&gt;&lt;/td&gt;
+              &lt;td&gt;$escapetool.xml($license.featureId)&lt;/td&gt;
+              &lt;td&gt;$!escapetool.xml($license.type)&lt;/td&gt;
+              &lt;td&gt;$!license.maxUserCount&lt;/td&gt;
+              &lt;td&gt;#licensingDate($license.expirationDate)&lt;/td&gt;
+            &lt;/tr&gt;
+          #end
+        &lt;/tbody&gt;
+      &lt;/table&gt;
+    #end
+  #end
+#end
+{{/html}}
+#end
+{{/velocity}}</content>
+</xwikidoc>

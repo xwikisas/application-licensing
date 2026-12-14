@@ -103,6 +103,19 @@
       <type>xar</type>
       <scope>runtime</scope>
     </dependency>
+    <!-- Needed by the License Issuing API pages: the liveData macro, and the liveTable source of the instances list -->
+    <dependency>
+      <groupId>org.xwiki.platform</groupId>
+      <artifactId>xwiki-platform-livedata-macro</artifactId>
+      <version>${platform.version}</version>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.xwiki.platform</groupId>
+      <artifactId>xwiki-platform-livedata-livetable</artifactId>
+      <version>${platform.version}</version>
+      <scope>runtime</scope>
+    </dependency>
     <!-- Needed for Joda time plugin -->
     <dependency>
       <groupId>org.xwiki.platform</groupId>

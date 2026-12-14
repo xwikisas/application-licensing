@@ -60,6 +60,8 @@
   &lt;/form&gt;
 {{/html}}
 
+[[$services.localization.render('licensing.api.instances.title')&gt;&gt;License.API.Instances.WebHome]]
+
 #set($columns = ['licenseId', 'type', 'firstName', 'lastName', 'email', 'instanceId', 'featureId',
   'dependentFeatureIds', 'issueDate', 'expirationDate', 'support', 'maxUserCount', 'hasLicense'])
 #set($columnsProperties = {

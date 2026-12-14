@@ -11,3 +11,13 @@ Manage and enforce application licenses for paid extensions
 * Translations: N/A 
 * Sonar Dashboard: N/A 
 * Continuous Integration Status: [![Build Status](http://ci.xwikisas.com/view/All/job/xwikisas/job/application-licensing/job/master/badge/icon)](http://ci.xwikisas.com/view/All/job/xwikisas/job/application-licensing/job/master/)
+
+## License Issuing API
+
+Since 1.34 the store (`application-licensing-manager`) offers a REST API, and a store page, that let an authorized
+account issue, renew and list licenses within a policy set up by XWiki SAS, for example from a deployment pipeline.
+Customer wikis are not affected.
+
+* [API reference](docs/license-issuing-api.md): endpoints, request and response JSON, error codes.
+* [Administration guide](docs/license-issuing-admin.md): products, account policies, importing existing instances,
+  usage report.
