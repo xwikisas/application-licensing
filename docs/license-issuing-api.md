@@ -306,9 +306,86 @@ Each key is a regular license. An administrator can paste it in *Administration 
 can also pass the keys to the wiki at startup, if the distribution supports it. Customer wikis don't need to reach the
 store: the licenses are checked offline.
 
-## The store page
+## Your account on the store
 
-Account owners can do the same from the store, without a script: the page *License Issuing API* (`License/API/WebHome`)
-shows the policy and the usage, lists the licenses, copies or downloads the keys of an instance, and has a form to issue
-or renew licenses. It uses the same checks and limits as the REST API, and its renewal form starts with the values of the
-current license.
+The account XWiki SAS sets up for you is a user of store.xwiki.com. The same account calls the REST API and signs in to
+the store, where it can manage its access tokens and do everything the API does from a page, without a script.
+
+### What the account can do on the store
+
+* Open the page **License Issuing** (`https://store.xwiki.com/xwiki/bin/view/License/API/`), described below. It shows
+  only your account's policy, usage and licenses.
+* Manage its profile: its password and its access tokens.
+* View the store's public pages. It can't edit or comment on them, and it can't see other accounts' licenses or the
+  store's internal pages.
+
+### Manage your access tokens
+
+1. Sign in to the store and open your profile (your name, at the top right), then its section *Applications*.
+2. Enter an application name that says where the token will be used, for example `deployment pipeline`.
+3. Choose an expiration: 7, 30, 60 or 90 days, a date, or never.
+4. Click *Create*, and copy the token right away: it is shown only once.
+
+To revoke a token, delete it from the same list; the account's password doesn't change. Use one token per pipeline,
+create a new one before the current one expires, and if a token leaks, delete it and tell XWiki SAS. See
+[Authentication](#authentication) for how to send it.
+
+### The License Issuing page
+
+The page has four parts. It uses the same checks and limits as the REST API: what the page refuses, the API refuses
+too, with the same message.
+
+**Policy and usage.** What XWiki SAS allows your account, and how much of it you use:
+
+* The policy: *Products*, *Environments*, *Production durations* and *Test durations*, *Production licenses end at
+  the latest on* (no production license ends after that date, even after a renewal), *Maximum users per instance* and
+  *Default users per instance*, *Support levels*, *Licensee*, *Instances per request*, and whether *You can choose the
+  instance id* and *You can promote test instances to production*.
+* The usage, against its maximum (*No limit* when there is none): *Licenses issued in the last 24 hours*, *Active
+  production instances*, *Active test instances* and *Users on production instances*. An instance is active while one
+  of its licenses hasn't expired. A value turns orange at 80% of its maximum and red when it reaches it. The line below
+  the table says what happens then: either *XWiki SAS is notified when a limit is reached* (your requests are still
+  accepted), or *New licenses are refused when they would go over a limit*.
+
+**Licenses.** One line per license of your instances, with the columns *Instance Id*, *Environment*, *Products*,
+*Domain*, *Extension Id*, *Type* (`PAID` or `TRIAL`), *User Limit*, *Issue Date*, *Expiration Date* and *Status*
+(*Active* or *Expired*). Sort and filter with the column headers, for example type an instance id in the filter of
+*Instance Id* to see only that instance. Each line has three actions:
+
+* *Download*: the `.license` file of that license.
+* *Copy keys*: copies the **current** keys of the instance (one per extension of its products) to the clipboard, on
+  one line separated by commas, ready to be passed to the deployment. This is the same value as `keys` in the API.
+* *Renew*: opens the renewal form for the instance (below).
+
+**Issue licenses for new instances.** Each new instance gets one license per extension of the product. The fields:
+
+| Field | Description |
+|---|---|
+| *Product* | A product of your policy. |
+| *Environment* | `prod` instances get paid licenses, `test` instances get trial licenses. A production instance can't become a test instance later. |
+| *Number of instances* | How many new instances, at most the *Instances per request* of your policy. |
+| *Instance Id* | Only when your policy lets you choose instance ids. Optional: leave it empty to get a generated instance id. |
+| *Domain* | Optional. The domain of the instance, for your records; the license doesn't depend on it. |
+| *User Limit* | Leave it empty for the default of your policy. |
+| *Duration* | One of the durations of your policy for the environment. |
+| *Support level* | One of the support levels of your policy. |
+| *Licensee* | Who the licenses are issued to: *Your account*, *The customer* (then fill in the customer's first name, last name and email) or *Nobody*, as your policy allows. |
+
+Click *Issue licenses*. The page says *Licenses issued for N instance(s)* and lists the new instance ids, each with
+*Copy keys* and *Download keys*. You can also copy the keys later, from the list of licenses.
+
+**Renew an instance.** *Renew* on a line of the list opens the form *Renew an instance*, filled in with the values of
+the instance's current license; change only what should change. The new licenses count from the end of the current
+ones, so renewing early loses nothing. In the form:
+
+* *Product*: choose another product of your policy to add it to the instance.
+* *Environment*, for a test instance whose policy allows promotions: *test (renew)* renews it as a test instance;
+  *prod (promote to production)* gives it paid licenses, counted from today. A promoted instance can't go back to test.
+
+Click *Renew*: the page says *The instance is renewed*, and the new keys are in the list. *Cancel* goes back without
+renewing.
+
+**When something is refused**, the page shows the reason above the form, with the same message as the REST API (see
+[Errors](#errors)). When the daily limit is reached, it says when to try again. If the page says *Your account is not
+set up for license issuing* or *License issuing is disabled for your account*, contact XWiki SAS; the licenses already
+issued stay valid until they expire.
