@@ -30,6 +30,7 @@ import org.xwiki.context.ExecutionContext;
 import org.xwiki.csrf.CSRFToken;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.DocumentReferenceResolver;
+import org.xwiki.model.reference.SpaceReference;
 import org.xwiki.model.reference.WikiReference;
 import org.xwiki.security.authorization.ContextualAuthorizationManager;
 import org.xwiki.security.authorization.Right;
@@ -70,6 +71,9 @@ import static org.mockito.Mockito.when;
 class IssuingScriptServiceTest
 {
     private static final WikiReference MAIN_WIKI = new WikiReference("xwiki");
+
+    private static final SpaceReference API_SPACE =
+        new SpaceReference("API", new SpaceReference("License", MAIN_WIKI));
 
     private static final DocumentReference ACCOUNT = new DocumentReference("xwiki", "XWiki", "partner");
 
@@ -113,7 +117,7 @@ class IssuingScriptServiceTest
     {
         when(this.execution.getContext()).thenReturn(new ExecutionContext());
         when(this.configuration.getMainWiki()).thenReturn(MAIN_WIKI);
-        when(this.authorization.hasAccess(Right.ADMIN, MAIN_WIKI)).thenReturn(true);
+        when(this.authorization.hasAccess(Right.EDIT, API_SPACE)).thenReturn(true);
         when(this.authorization.hasAccess(Right.PROGRAM)).thenReturn(true);
         when(this.documentReferenceResolver.resolve("XWiki.partner", MAIN_WIKI)).thenReturn(ACCOUNT);
         when(this.csrfToken.isTokenValid("token")).thenReturn(true);
@@ -146,9 +150,9 @@ class IssuingScriptServiceTest
     }
 
     @Test
-    void importNeedsAdminRights() throws Exception
+    void importNeedsEditRightsOnTheApiSpace() throws Exception
     {
-        when(this.authorization.hasAccess(Right.ADMIN, MAIN_WIKI)).thenReturn(false);
+        when(this.authorization.hasAccess(Right.EDIT, API_SPACE)).thenReturn(false);
 
         assertNull(this.scriptService.checkImport("XWiki.partner", "bundle", CSV));
 
@@ -160,7 +164,8 @@ class IssuingScriptServiceTest
     @Test
     void importAndReportNeedATrustedScriptAuthor() throws Exception
     {
-        // The current user is an admin, but the calling script isn't written by a user with programming rights.
+        // The current user can edit License.API, but the calling script isn't written by a user with
+        // programming rights.
         when(this.authorization.hasAccess(Right.PROGRAM)).thenReturn(false);
 
         assertNull(this.scriptService.importInstances("XWiki.partner", "bundle", CSV, "token"));
@@ -226,7 +231,7 @@ class IssuingScriptServiceTest
         assertNull(this.scriptService.getReport(FROM, TO));
         assertSame(error, this.scriptService.getLastError());
 
-        when(this.authorization.hasAccess(Right.ADMIN, MAIN_WIKI)).thenReturn(false);
+        when(this.authorization.hasAccess(Right.EDIT, API_SPACE)).thenReturn(false);
         assertNull(this.scriptService.getReportCsv(FROM, TO));
         assertEquals("notAllowed", this.scriptService.getLastError().getCode());
         verify(this.usageReport, never()).toCsv(any());

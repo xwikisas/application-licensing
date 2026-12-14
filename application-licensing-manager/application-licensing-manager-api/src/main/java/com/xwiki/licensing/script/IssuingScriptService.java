@@ -33,6 +33,7 @@ import org.xwiki.context.Execution;
 import org.xwiki.csrf.CSRFToken;
 import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.model.reference.DocumentReferenceResolver;
+import org.xwiki.model.reference.SpaceReference;
 import org.xwiki.script.service.ScriptService;
 import org.xwiki.security.authorization.ContextualAuthorizationManager;
 import org.xwiki.security.authorization.Right;
@@ -53,7 +54,8 @@ import com.xwiki.licensing.manager.rest.model.PolicyView;
 
 /**
  * Script service of the License Issuing API store pages ({@code License.API.*}), reached as
- * {@code $services.licensing.manager.issuing}. The import and the usage report need admin rights on the main wiki.
+ * {@code $services.licensing.manager.issuing}. The import and the usage report need edit rights on the
+ * {@code License.API} space of the main wiki, where the instance records, the import and the report are.
  * The account owner methods ({@link #getPolicy()}, {@link #getInstance(String)}, {@link #getLicenseFile(String)},
  * {@link #issue(Map, String)}) act for the current user, within the current user's policy, as the REST API does.
  * All the methods need the calling script to be written by a user with programming rights (the {@code License.API.*}
@@ -76,6 +78,16 @@ public class IssuingScriptService implements ScriptService
     public static final String ROLE_HINT = "licensing.manager.issuing";
 
     private static final String ERROR_KEY = "scriptservice." + ROLE_HINT + ".error";
+
+    /**
+     * The parent space of the License Issuing API pages.
+     */
+    private static final String LICENSE_SPACE = "License";
+
+    /**
+     * The space of the License Issuing API pages, whose edit right gives access to the import and the usage report.
+     */
+    private static final String API_SPACE = "API";
 
     @Inject
     private Execution execution;
@@ -142,7 +154,7 @@ public class IssuingScriptService implements ScriptService
     public List<AccountUsage> getReport(Date from, Date to)
     {
         try {
-            checkAdmin();
+            checkApiEditor();
             return this.usageReport.getReport(from, to, new Date());
         } catch (IssuingException e) {
             setError(e);
@@ -229,7 +241,7 @@ public class IssuingScriptService implements ScriptService
     private ImportResult importInstances(String account, String productId, String csv, boolean dryRun)
     {
         try {
-            checkAdmin();
+            checkApiEditor();
             if (StringUtils.isBlank(account)) {
                 throw IssuingErrors.badRequest(IssuingErrors.INVALID_REQUEST, "The account is required.");
             }
@@ -242,20 +254,28 @@ public class IssuingScriptService implements ScriptService
         }
     }
 
-    private void checkAdmin() throws IssuingException
+    /**
+     * The import and the report are for the people who manage the partners' instances, so they need edit rights on
+     * {@code License.API}, where the instance records are: neither admin rights nor rights on the rest of the
+     * {@code License} space, which holds the signing configuration.
+     */
+    private void checkApiEditor() throws IssuingException
     {
         this.execution.getContext().removeProperty(ERROR_KEY);
         checkScriptAuthor();
-        if (!this.authorization.hasAccess(Right.ADMIN, this.configuration.getMainWiki())) {
+        SpaceReference apiSpace =
+            new SpaceReference(API_SPACE, new SpaceReference(LICENSE_SPACE, this.configuration.getMainWiki()));
+        if (!this.authorization.hasAccess(Right.EDIT, apiSpace)) {
             throw IssuingErrors.forbidden("notAllowed",
-                "Only administrators of the main wiki can import instances and see the usage report.");
+                "Only users who can edit the License.API space of the main wiki can import instances and see the "
+                    + "usage report.");
         }
     }
 
     /**
-     * The methods act for the current user (and the import and the report need the current user to be an admin), so
-     * the script calling them must be trusted too: otherwise any script would act for whoever views its page, with the
-     * viewer's form token. The current user's checks don't replace this one.
+     * The methods act for the current user (and the import and the report need the current user to be able to edit
+     * the {@code License.API} space), so the script calling them must be trusted too: otherwise any script would act
+     * for whoever views its page, with the viewer's form token. The current user's checks don't replace this one.
      */
     private void checkScriptAuthor() throws IssuingException
     {

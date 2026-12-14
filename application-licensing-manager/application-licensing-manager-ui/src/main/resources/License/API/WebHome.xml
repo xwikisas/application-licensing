@@ -173,7 +173,8 @@ $escapetool.xml($services.localization.render("licensing.api.owner.duration.$uni
   #else
 {{html clean="false"}}#licensingIssuingError($error){{/html}}
   #end
-  #if ($services.security.authorization.hasAccess('admin', $mainWiki))
+  #set ($apiSpace = $services.model.createSpaceReference('API', $services.model.createSpaceReference('License', $mainWiki)))
+  #if ($services.security.authorization.hasAccess('edit', $apiSpace))
 
 $services.localization.render('licensing.api.owner.adminLinks')
 

@@ -38,7 +38,9 @@
   <hidden>true</hidden>
   <content>{{velocity output="false"}}
 #set ($mainWiki = $services.model.createWikiReference($xcontext.mainWikiName))
-#set ($isAdmin = $services.security.authorization.hasAccess('admin', $mainWiki))
+## The page is for the users who can edit the License Issuing API pages: the script service checks the same right.
+#set ($apiSpace = $services.model.createSpaceReference('API', $services.model.createSpaceReference('License', $mainWiki)))
+#set ($isApiEditor = $services.security.authorization.hasAccess('edit', $apiSpace))
 #set ($dateFormat = 'yyyy-MM-dd')
 ## The period: from the first day of the current month to today by default. Both days are included.
 #set ($from = $datetool.toDate($dateFormat, $request.from))
@@ -55,7 +57,7 @@
 #set ($toExclusive = $toCalendar.time)
 #set ($fromValue = $datetool.format($dateFormat, $from))
 #set ($toValue = $datetool.format($dateFormat, $to))
-#if ($isAdmin &amp;&amp; $request.format == 'csv')
+#if ($isApiEditor &amp;&amp; $request.format == 'csv')
   #set ($csv = $services.licensing.manager.issuing.getReportCsv($from, $toExclusive))
   #if ($csv)
     #set ($discard = $response.setContentType('text/csv; charset=UTF-8'))
@@ -82,7 +84,7 @@
 {{velocity}}
 #if ($xcontext.isFinished())
 ## The CSV export is written.
-#elseif (!$isAdmin)
+#elseif (!$isApiEditor)
 {{error}}$services.localization.render('licensing.api.adminOnly'){{/error}}
 #else
 #set ($issuing = $services.licensing.manager.issuing)
