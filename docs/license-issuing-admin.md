@@ -36,9 +36,18 @@ used. The calling account doesn't need any right on the `License` space: it is r
 
 So that accounts can call the API with an access token instead of their password, install the
 [Token Authenticator](https://extensions.xwiki.org/xwiki/bin/view/Extension/OpenID%20Connect/Token%20Authenticator/)
-(`org.xwiki.contrib.oidc:oidc-authenticator-token`) on the main wiki, at the same version as the OpenID Connect
-authenticator if the store has one. It becomes the store's authenticator and hands every request without a token to the
-previous one, so browser logins and basic authentication keep working. In `xwiki.cfg`:
+(`org.xwiki.contrib.oidc:token-authenticator`) on the main wiki. It becomes the store's authenticator and hands every
+request without a token to the previous one, so browser logins and basic authentication keep working.
+
+If the store already has the OpenID Connect authenticator, keep all the `org.xwiki.contrib.oidc` modules on the same
+version: upgrade `oidc-authenticator` first, then install the Token Authenticator at that version. Installing a newer
+Token Authenticator alone also upgrades the modules it shares with the authenticator (`oidc-api`, `oidc-consent`, the
+Nimbus libraries) and leaves the older authenticator on top of them. On XWiki 17.10.14+, 18.4.5+ and 18.8.0+, use
+version 2.30.1 or later: older versions may fail to validate the tokens
+([OIDC-334](https://jira.xwiki.org/browse/OIDC-334)). Upgrading the authenticator changes the login of the running
+wiki: do it in a maintenance window and check the login right after.
+
+Then, in `xwiki.cfg`:
 
 ```
 xwiki.authentication.authclass=org.xwiki.contrib.oidc.token.TokenAuthService
