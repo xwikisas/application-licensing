@@ -136,4 +136,12 @@ public class InstanceImportPage extends ViewPage
         getDriver().waitUntilPageIsReloaded();
         return new InstanceImportPage();
     }
+
+    /**
+     * @return the error the page shows instead of its content, for instance to a user who may not use it
+     */
+    public String getErrorMessage()
+    {
+        return getDriver().findElement(By.cssSelector("#xwikicontent .box.errormessage")).getText();
+    }
 }

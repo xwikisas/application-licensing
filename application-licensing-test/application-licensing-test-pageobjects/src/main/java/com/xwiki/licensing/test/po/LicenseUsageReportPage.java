@@ -68,4 +68,12 @@ public class LicenseUsageReportPage extends ViewPage
             "//table[contains(@class, 'licensing-report-instances')]//tr[td/code = '%s']/td[5]", instanceId)))
             .getText();
     }
+
+    /**
+     * @return the error the page shows instead of its content, for instance to a user who may not use it
+     */
+    public String getErrorMessage()
+    {
+        return getDriver().findElement(By.cssSelector("#xwikicontent .box.errormessage")).getText();
+    }
 }

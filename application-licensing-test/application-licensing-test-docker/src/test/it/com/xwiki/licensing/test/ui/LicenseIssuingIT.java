@@ -34,6 +34,8 @@ import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.xwiki.livedata.test.po.TableLayoutElement;
 import org.xwiki.model.reference.LocalDocumentReference;
+import org.xwiki.model.reference.SpaceReference;
+import org.xwiki.model.reference.WikiReference;
 import org.xwiki.rest.model.jaxb.Object;
 import org.xwiki.rest.model.jaxb.Objects;
 import org.xwiki.rest.model.jaxb.Page;
@@ -57,8 +59,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Functional tests for the License Issuing API of the store: the REST API, the licenses it issues compared to the ones
- * Sales generates, the import of an instance licensed before the API, and the store pages of the account owner and of
- * Sales. The licensor of the test instance checks that the issued licenses are accepted.
+ * Sales generates, the import of an instance licensed before the API, the store pages of the account owner and of
+ * Sales, and who may use the administration pages. The licensor of the test instance checks that the issued licenses
+ * are accepted.
  *
  * @version $Id$
  */
@@ -110,6 +113,19 @@ class LicenseIssuingIT
     private static final String MAY_PROMOTE_TEST_INSTANCES = "mayPromoteTestInstances";
 
     private static final String LICENSE_ADDED = "License successfully added!";
+
+    private static final String USER_PASSWORD = "pass";
+
+    private static final WikiReference MAIN_WIKI = new WikiReference("xwiki");
+
+    private static final SpaceReference LICENSE_SPACE = new SpaceReference("License", MAIN_WIKI);
+
+    private static final SpaceReference CODE_API_SPACE =
+        new SpaceReference("API", new SpaceReference("Code", LICENSE_SPACE));
+
+    private static final String REPORT_PAGE = "License/API/Report";
+
+    private static final String CSV_HEADER = "account,policyEnabled,instanceId";
 
     /**
      * The test instance issued through the REST API by the first test.
@@ -448,6 +464,53 @@ class LicenseIssuingIT
             report.getIssuedLicenseCount(ACCOUNT));
         assertEquals("API", report.getOrigin(testInstanceId));
         assertEquals("Import", report.getOrigin(thisInstanceId));
+    }
+
+    @Test
+    @Order(5)
+    void useTheAdministrationPagesWithoutBeingAdmin(TestUtils setup) throws Exception
+    {
+        // The people who onboard partners get their rights through a group: edit on License.API, where the report, the
+        // import and the instance records are, and view on the policies and the products, listed by the import. None
+        // of them is an admin. Another user may only view License.API.
+        setup.loginAsSuperAdmin();
+        String manager = "licenseManager";
+        String viewer = "licenseViewer";
+        setup.createUser(manager, USER_PASSWORD, null);
+        setup.createUser(viewer, USER_PASSWORD, null);
+        String group = "XWiki.LicenseApiGroup";
+        setup.addObject("XWiki", "LicenseApiGroup", "XWiki.XWikiGroups", "member", "XWiki." + manager);
+        SpaceReference apiSpace = new SpaceReference("API", LICENSE_SPACE);
+        setup.setRightsOnSpace(apiSpace, group, null, "view,edit", true);
+        setup.setRightsOnSpace(apiSpace, null, "XWiki." + viewer, "view", true);
+        setup.setRightsOnSpace(new SpaceReference("Policies", CODE_API_SPACE), group, null, "view", true);
+        setup.setRightsOnSpace(new SpaceReference("Products", CODE_API_SPACE), group, null, "view", true);
+        int issued = new LicensingApiClient(setup, PARTNER, PARTNER_PASSWORD).get("/policy").getJson().path(USAGE)
+            .path(ISSUANCES).asInt();
+
+        // A member of the group uses the usage report, its CSV export and the import, which the owner page links to.
+        setup.login(manager, USER_PASSWORD);
+        assertEquals(List.of("Import Instances", "License Usage Report", "License Issuing API Instances"),
+            LicenseIssuingPage.gotoPage().getAdministrationLinks());
+        assertEquals(issued, LicenseUsageReportPage.gotoPage().getIssuedLicenseCount(ACCOUNT));
+        LicensingApiClient.Response csv =
+            new LicensingApiClient(setup, manager, USER_PASSWORD).getPage(REPORT_PAGE, Map.of("format", "csv"));
+        assertEquals(200, csv.getStatus(), csv.toString());
+        assertTrue(csv.getBody().startsWith(CSV_HEADER), csv.toString());
+        String unknownInstanceId = UUID.randomUUID().toString();
+        InstanceImportPage importPage =
+            InstanceImportPage.gotoPage().dryRun(ACCOUNT, PRODUCT, unknownInstanceId + ",test,");
+        assertEquals("Dry run: nothing was written", importPage.getResultTitle());
+        assertEquals("Mismatch", importPage.getStatus(unknownInstanceId));
+
+        // Viewing License.API isn't enough.
+        setup.login(viewer, USER_PASSWORD);
+        String refused = "Only the users who can edit the License.API space of the main wiki can use this page.";
+        assertEquals(List.of(), LicenseIssuingPage.gotoPage().getAdministrationLinks());
+        assertEquals(refused, LicenseUsageReportPage.gotoPage().getErrorMessage());
+        assertEquals(refused, InstanceImportPage.gotoPage().getErrorMessage());
+        csv = new LicensingApiClient(setup, viewer, USER_PASSWORD).getPage(REPORT_PAGE, Map.of("format", "csv"));
+        assertFalse(csv.getBody().startsWith(CSV_HEADER), csv.toString());
     }
 
     private static void saveObject(TestUtils setup, LocalDocumentReference reference, String className,

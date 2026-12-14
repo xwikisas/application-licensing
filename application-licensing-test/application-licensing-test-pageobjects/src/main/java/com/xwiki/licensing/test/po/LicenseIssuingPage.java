@@ -128,6 +128,17 @@ public class LicenseIssuingPage extends ViewPage
         return new LiveDataElement("licensing-owner-licenses").getTableLayout();
     }
 
+    /**
+     * @return the titles of the administration pages the page links to (the import, the usage report and the instance
+     *     list), shown only to the users who may use them; empty when there are none
+     */
+    public List<String> getAdministrationLinks()
+    {
+        return getDriver().findElementsWithoutWaiting(By.xpath("//div[@id = 'xwikicontent']//a[contains(@href, "
+            + "'/License/API/Import') or contains(@href, '/License/API/Report') or contains(@href, "
+            + "'/License/API/Instances')]")).stream().map(WebElement::getText).collect(Collectors.toList());
+    }
+
     private WebElement getRow(String tableClass, String label)
     {
         return getDriver().findElement(By.xpath(String.format(
